@@ -1,0 +1,87 @@
+{
+    "name": "sap-hana-studio",
+    "displayName": "sap_hana_studio",
+    "description": "A simple extension to view and edit SAP Hana Studio files",
+    "version": "0.0.1",
+    "engines": {
+        "vscode": "^1.88.0"
+    },
+    "categories": [
+        "Other"
+    ],
+    "activationEvents": [],
+    "main": "./out/extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "sapHanaStudio.login",
+                "title": "Login"
+            },
+            {
+                "command": "sapHanaStudio.explorer.refresh",
+                "title": "Refresh"
+            }
+        ],
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "sap-hana-studio",
+                    "title": "Sap HANA Studio",
+                    "icon": "media/icon.svg"
+                }
+            ]
+        },
+        "views": {
+            "sap-hana-studio": [
+                {
+                    "id": "sapHanaStudioLogin",
+                    "name": "Login",
+                    "visibility": "hidden"
+                },
+                {
+                    "id": "sapHanaStudioExplorer",
+                    "name": "Explorer"
+                }
+            ]
+        },
+        "menus": {
+            "view/title": [
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer",
+                    "group": "navigation"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "sapHanaStudio.login",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenantOff"
+                }
+            ]
+        }
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run compile",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "pretest": "npm run compile && npm run lint",
+        "lint": "eslint src --ext ts",
+        "test": "vscode-test"
+    },
+    "devDependencies": {
+        "@types/mocha": "^10.0.6",
+        "@types/node": "18.x",
+        "@types/vscode": "^1.88.0",
+        "@typescript-eslint/eslint-plugin": "^7.7.1",
+        "@typescript-eslint/parser": "^7.7.1",
+        "@vscode/test-cli": "^0.0.8",
+        "@vscode/test-electron": "^2.3.9",
+        "eslint": "^8.57.0",
+        "typescript": "^5.4.5"
+    },
+    "dependencies": {
+        "@types/tough-cookie": "^4.0.5",
+        "axios": "^1.6.8",
+        "tough-cookie": "^4.1.4"
+    }
+}
