@@ -1,30 +1,34 @@
 import * as vscode from 'vscode';
-import { FileTreeProvider } from './fileTree';
-import axios from 'axios';
-import { LoginStatus, SapTenant } from './tenant';
-import { FileItem } from './fileItem';
+import { SapFileTreeProvider } from './sapFileTreeProvider';
+import { LoginStatus, SapTenant } from './sapTenant';
+import { SapFileItem } from './sapFileItem';
+import { SapFileSystemProvider } from './sapFileSystemProvider';
 
 export function activate(context: vscode.ExtensionContext) {
-	const tenants: SapTenant[] = [
-		new SapTenant('TD1', 'http://as1-100-01-td1:8000/', context)
-	];
+	const tenants: Map<string, SapTenant> = new Map();
 
-	const fileTreeProvider = new FileTreeProvider(tenants);
-	const fileTreeView = vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: fileTreeProvider });
-
-	vscode.commands.registerCommand('sapHanaStudio.explorer.refresh', () => { 
-		tenants.forEach(tenant => {
-			tenant.loginStatus = LoginStatus.Unchecked;
-		});
-		fileTreeProvider.refresh();
+	context.globalState.get<[string,string][]>('sapHanaStudio.tenants', []).forEach(t => {
+		tenants.set(t[0], new SapTenant(t[0], t[1], context.secrets));
 	});
 
-	vscode.commands.registerCommand('sapHanaStudio.login', async (item: FileItem) => {
+	const fileTreeProvider = new SapFileTreeProvider(tenants);
+	const fileTreeView = vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: fileTreeProvider });
+
+	const fileProvider = new SapFileSystemProvider(tenants);
+
+	const saveTenants = async () => { 
+		const saveTenants: [string, string][] = Array.from(tenants.values()).map(t => [t.name, t.baseUrl]);
+		await context.globalState.update('sapHanaStudio.tenants', saveTenants);
+	};
+
+	context.subscriptions.push(vscode.workspace.registerFileSystemProvider('sapHanaStudio', fileProvider, { isCaseSensitive: true }));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.login', async (item: SapFileItem) => {
 		if (item == null || !item.isTenant) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
-		const tenant = tenants[item.tenantIdx];
+		const tenant = tenants.get(item.tenantName);
 		if (tenant.loginStatus == LoginStatus.LoggedIn) {
 			vscode.window.showInformationMessage(`Already logged in.`)
 			return;
@@ -65,8 +69,72 @@ export function activate(context: vscode.ExtensionContext) {
 				vscode.window.showErrorMessage(`Couldn't login: ${err}`);
 			});
 		});
-	});
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.addTenant', async () => {
+		const nameInput: string = await vscode.window.showInputBox({
+			title: "Name",
+			placeHolder: "Insert the tenant name",
+			ignoreFocusOut: true
+		});
+		if (nameInput == '' || nameInput == null) return;
+
+		if (tenants.has(nameInput)) {
+			vscode.window.showErrorMessage(`Tenant '${nameInput}' already exists`);
+			return;
+		}
+
+		const urlInput: string = await vscode.window.showInputBox({
+			title: "URL",
+			placeHolder: "Insert the tenant URL (with port)",
+			ignoreFocusOut: true
+		});
+		if (urlInput == '' || urlInput == null) return;
+
+		let uri = vscode.Uri.parse(urlInput);
+		uri = vscode.Uri.from({
+			scheme: uri.scheme || 'http',
+			authority: uri.authority,
+			path: uri.path
+		});
+
+		const tenant = new SapTenant(nameInput, uri.toString(), context.secrets);
+		tenants.set(nameInput, tenant);
+
+		await saveTenants();
+
+		fileTreeProvider.refresh();
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.deleteTenant', async (item: SapFileItem) => {
+		if (item == null || !item.isTenant) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const confirm = await vscode.window.showInformationMessage(`Do you want to delete '${item.tenantName}' Tenant?`, 'Yes', 'No');
+		if (confirm == 'Yes') {
+			tenants.delete(item.tenantName);
+			await saveTenants();
+			fileTreeProvider.refresh();
+		}
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.refresh', (item: SapFileItem) => {
+		if (item == null) {
+			tenants.forEach(tenant => {
+				tenant.loginStatus = LoginStatus.Unchecked;
+			});
+			fileTreeProvider.refresh();
+		} else if (item.isTenant) {
+			const tenant = tenants.get(item.tenantName);
+			tenant.loginStatus = LoginStatus.Unchecked;
+			fileTreeProvider.refresh(item);
+		} else {
+			fileTreeProvider.refresh(item);
+		}
+	}));
 }
 
 // This method is called when your extension is deactivated
-export function deactivate() {}
+export function deactivate() { }

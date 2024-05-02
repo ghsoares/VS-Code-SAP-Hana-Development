@@ -18,6 +18,14 @@
                 "title": "Login"
             },
             {
+                "command": "sapHanaStudio.addTenant",
+                "title": "Add Tenant"
+            },
+            {
+                "command": "sapHanaStudio.deleteTenant",
+                "title": "Delete Tenant"
+            },
+            {
                 "command": "sapHanaStudio.explorer.refresh",
                 "title": "Refresh"
             }
@@ -34,11 +42,6 @@
         "views": {
             "sap-hana-studio": [
                 {
-                    "id": "sapHanaStudioLogin",
-                    "name": "Login",
-                    "visibility": "hidden"
-                },
-                {
                     "id": "sapHanaStudioExplorer",
                     "name": "Explorer"
                 }
@@ -47,7 +50,7 @@
         "menus": {
             "view/title": [
                 {
-                    "command": "sapHanaStudio.explorer.refresh",
+                    "command": "sapHanaStudio.addTenant",
                     "when": "view == sapHanaStudioExplorer",
                     "group": "navigation"
                 }
@@ -56,6 +59,14 @@
                 {
                     "command": "sapHanaStudio.login",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenantOff"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == folder || viewItem == tenant)"
+                },
+                {
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)"
                 }
             ]
         }
