@@ -34,9 +34,24 @@
                 "icon": "$(close)"
             },
             {
+                "command": "sapHanaStudio.explorer.saveFile",
+                "title": "Save File (inactive)",
+                "icon": "$(save)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.activateFile",
                 "title": "Activate File",
                 "icon": "$(git-commit)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.activateAll",
+                "title": "Activate All",
+                "icon": "$(git-commit)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.checkInactive",
+                "title": "Check Inactive Files",
+                "icon": "$(search)"
             },
             {
                 "command": "sapHanaStudio.explorer.refresh",
@@ -84,7 +99,19 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.explorer.saveFile",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateAll",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkInactive",
                     "when": "false"
                 },
                 {
@@ -118,12 +145,22 @@
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
                     "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
-                    "group": "inline"
+                    "group": "menu@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateAll",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "menu@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkInactive",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "menu@5"
                 },
                 {
                     "command": "sapHanaStudio.explorer.refresh",
-                    "when": "view == sapHanaStudioExplorer && (viewItem == folder || viewItem == tenant)",
-                    "group": "menu@5"
+                    "when": "view == sapHanaStudioExplorer && (viewItem == package || viewItem == tenant)",
+                    "group": "menu@6"
                 }
             ]
         }

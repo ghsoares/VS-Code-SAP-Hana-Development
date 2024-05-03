@@ -3,6 +3,7 @@ import * as path from 'path';
 
 export class SapFileItem extends vscode.TreeItem {
 	constructor(
+		public parent: SapFileItem,
 		public label: string,
 		public readonly path: string,
 		public readonly isTenant: boolean,

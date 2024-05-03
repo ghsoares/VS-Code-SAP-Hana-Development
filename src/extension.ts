@@ -3,25 +3,31 @@ import { SapFileTreeProvider } from './sapFileTreeProvider';
 import { LoginStatus, SapTenant } from './sapTenant';
 import { SapFileItem } from './sapFileItem';
 import { SapFileSystemProvider } from './sapFileSystemProvider';
+import path from 'path';
+import { activateFiles, checkChangedFiles, getCommonParent } from './util';
+import { SapFileDecorationProvider } from './sapFileDecorationProvider';
 
 export function activate(context: vscode.ExtensionContext) {
 	const tenants: Map<string, SapTenant> = new Map();
 
-	context.globalState.get<[string,string][]>('sapHanaStudio.tenants', []).forEach(t => {
+	context.globalState.get<[string, string][]>('sapHanaStudio.tenants', []).forEach(t => {
 		tenants.set(t[0], new SapTenant(t[0], t[1], context.secrets));
 	});
 
 	const fileTreeProvider = new SapFileTreeProvider(tenants);
+	const fileProvider = new SapFileSystemProvider(tenants);
+	const fileDecorationProvider = new SapFileDecorationProvider();
+
 	const fileTreeView = vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: fileTreeProvider });
 
-	const fileProvider = new SapFileSystemProvider(tenants);
-
-	const saveTenants = async () => { 
+	const saveTenants = async () => {
 		const saveTenants: [string, string][] = Array.from(tenants.values()).map(t => [t.name, t.baseUrl]);
 		await context.globalState.update('sapHanaStudio.tenants', saveTenants);
 	};
 
 	context.subscriptions.push(vscode.workspace.registerFileSystemProvider('sapHanaStudio', fileProvider, { isCaseSensitive: true }));
+
+	context.subscriptions.push(vscode.window.registerFileDecorationProvider(fileDecorationProvider));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.login', async (item: SapFileItem) => {
 		if (item == null || !item.isTenant) {
@@ -170,59 +176,63 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const changesResponse = await tenant.request({
-			headers: {
-				'Sapbackpack': `{"User":"${tenant.currentUser}","Status":1}`
-			},
-			method: 'GET',
-			url: '/sap/hana/xs/dt/base/change'
+		const uri = item.resourceUri;
+
+		vscode.window.withProgress({
+			title: `Activating '${uri.path}'...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			await activateFiles(tenant, [uri]);
+			vscode.window.showInformationMessage(`${uri.path} activated successfully!`);
 		});
+	}));
 
-		type ChangelistItem = vscode.QuickPickItem & { key: string };
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.activateAll', async (item: SapFileItem) => {
+		if (item == null || item.isTenant || !item.isFolder) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
 
-		const changelists: [string, string][] = (changesResponse.data as any[]).map(changelist => [changelist.changeID, changelist.description]);
-		changelists.sort((a, b) => b[0].localeCompare(a[0]));
-		const toOptions = (list: [string, string][]): ChangelistItem[] => {
-			return list.map(c => ({
-				key: c[0],
-				label: c[0] == null ? c[1] : `${c[0]} - ${c[1]}`
-			}));
-		};
+		const tenant = tenants.get(item.tenantName);
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
 
-		const changelistPick = vscode.window.createQuickPick<ChangelistItem>();
-		changelistPick.placeholder = 'Select a target changelist or provide the description to create one';
-		changelistPick.items = toOptions(changelists);
+		const uri = item.resourceUri;
 
-		changelistPick.onDidAccept(() => { 
-			const changelist = changelistPick.activeItems[0];
-			vscode.window.withProgress({
-				title: "Activating file...",
-				location: vscode.ProgressLocation.Notification
-			}, async () => {
-				if (changelist.key == null) {
-					const changelistResponse = await tenant.request({
-						method: 'POST',
-						url: '/sap/hana/xs/dt/base/change',
-						data: {
-							"Description": changelist.label
-						}
-					});
-					changelist.key = changelistResponse.data['ChangeId'];
-				}
-
-				const fileData = await fileProvider.readFile(item.resourceUri);
-				await fileProvider.writeFile(item.resourceUri, fileData, { create: false, overwrite: false, changeId: changelist.key });
-			});
+		vscode.window.withProgress({
+			title: `Activating all under '${uri.path}'...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			await activateFiles(tenant, [uri], true);
+			vscode.window.showInformationMessage(`Files under '${uri.path}' activated successfully!`);
 		});
-		changelistPick.onDidChangeValue(() => {
-			let newChangelists = changelists;
-			if (changelistPick.value != '' && changelists.findIndex(c => c[0] == changelistPick.value) == -1) {
-				newChangelists = [[null, changelistPick.value], ...changelists];
-			}
-			changelistPick.items = toOptions(newChangelists);
-		});
-		changelistPick.onDidHide(() => changelistPick.dispose());
-		changelistPick.show();
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.checkInactive', async (item: SapFileItem) => {
+		if (item == null || item.isTenant || !item.isFolder) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = tenants.get(item.tenantName);
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+
+		const uri = item.resourceUri;
+		const files = await checkChangedFiles(tenant, [uri], true);
+		const inactiveFiles = files.unassigned.concat(
+			files.assigned.map(f => f.path)
+		);
+		if (inactiveFiles.length == 0) {
+			vscode.window.showInformationMessage(`No inactive files found under '${uri.path}'`);
+		} else {
+			const inactiveMsg = inactiveFiles.map(f => '- ' + f).join('\n');
+			vscode.window.showInformationMessage(`Inactive files under '${uri.path}':\n${inactiveMsg}`, { modal: true });
+		}
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.refresh', (item: SapFileItem) => {
@@ -242,10 +252,8 @@ export function activate(context: vscode.ExtensionContext) {
 
 	vscode.workspace.onDidSaveTextDocument((document: vscode.TextDocument) => {
 		if (document.uri.scheme == 'sapHanaStudio') {
-			const tenantName = document.uri.authority;
-			const filepath = document.uri.path;
-
-			fileTreeView
+			const parent = path.dirname(document.uri.path);
+			fileTreeProvider.refreshPath(document.uri, true);
 		}
 	});
 }

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { SapTenant } from './sapTenant';
 import * as axios from 'axios';
-import { getHeaderParameter } from './util';
+import { getHeaderParameter, queryChangelist } from './util';
 
 export class SapFile implements vscode.FileStat {
 	type: vscode.FileType;
@@ -12,7 +12,6 @@ export class SapFile implements vscode.FileStat {
 
 	name: string;
 	data: Uint8Array;
-	active: boolean;
 
 	constructor(name: string) {
 		this.type = vscode.FileType.File;
@@ -72,10 +71,9 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 	}
 
 	async writeFile(uri: vscode.Uri, content: Uint8Array, options: {
-		readonly create: boolean;
-		readonly overwrite: boolean;
-		readonly changeId: string;
-	}): Promise<void> {
+		readonly create?: boolean;
+		readonly overwrite?: boolean;
+	} = {}): Promise<void> {
 		const [filepath, tenantName] = this.getFileRequestFromURI(uri);
 		const tenant = this.tenants.get(tenantName);
 
@@ -83,16 +81,22 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 			throw vscode.FileSystemError.Unavailable(uri);
 		}
 
+		const stat = await this.stat(uri);
+		if (stat.type != vscode.FileType.File) {
+			throw vscode.FileSystemError.FileIsADirectory(uri);
+		}
+
+		if (content == null) {
+			content = await this.readFile(uri);
+		}
 		const contentString = new TextDecoder('utf8').decode(content);
 
 		let url = `/sap/hana/xs/dt/base/file${filepath}`;
 
-		const headers = {};
-		if (options.changeId) {
-			headers['Sapbackpack'] = JSON.stringify({ "ChangeId": options.changeId });
-		} else {
-			headers['Sapbackpack'] = '{"Activate":false})';
-		}
+		const headers = {
+			'Content-Type': 'text/plain; charset=utf-8',
+			'Sapbackpack': JSON.stringify({ "Activate": false })
+		};
 
 		const response = await tenant.request({
 			headers: headers,
