@@ -15,19 +15,33 @@
         "commands": [
             {
                 "command": "sapHanaStudio.login",
-                "title": "Login"
+                "title": "Login",
+                "icon": "$(log-in)"
+            },
+            {
+                "command": "sapHanaStudio.logout",
+                "title": "Logout",
+                "icon": "$(log-out)"
             },
             {
                 "command": "sapHanaStudio.addTenant",
-                "title": "Add Tenant"
+                "title": "Add Tenant",
+                "icon": "$(add)"
             },
             {
                 "command": "sapHanaStudio.deleteTenant",
-                "title": "Delete Tenant"
+                "title": "Delete Tenant",
+                "icon": "$(close)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.activateFile",
+                "title": "Activate File",
+                "icon": "$(git-commit)"
             },
             {
                 "command": "sapHanaStudio.explorer.refresh",
-                "title": "Refresh"
+                "title": "Refresh",
+                "icon": "$(refresh)"
             }
         ],
         "viewsContainers": {
@@ -44,10 +58,40 @@
                 {
                     "id": "sapHanaStudioExplorer",
                     "name": "Explorer"
+                },
+                {
+                    "id": "sapHanaStudioChangelists",
+                    "name": "Changelists"
                 }
             ]
         },
         "menus": {
+            "commandPalette": [
+                {
+                    "command": "sapHanaStudio.login",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.logout",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.addTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "false"
+                }
+            ],
             "view/title": [
                 {
                     "command": "sapHanaStudio.addTenant",
@@ -58,15 +102,28 @@
             "view/item/context": [
                 {
                     "command": "sapHanaStudio.login",
-                    "when": "view == sapHanaStudioExplorer && viewItem == tenantOff"
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenantOff",
+                    "group": "menu@1"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.refresh",
-                    "when": "view == sapHanaStudioExplorer && (viewItem == folder || viewItem == tenant)"
+                    "command": "sapHanaStudio.logout",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "group": "menu@2"
                 },
                 {
                     "command": "sapHanaStudio.deleteTenant",
-                    "when": "view == sapHanaStudioExplorer && (viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)"
+                    "when": "view == sapHanaStudioExplorer && (viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)",
+                    "group": "menu@3"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
+                    "group": "inline"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == folder || viewItem == tenant)",
+                    "group": "menu@5"
                 }
             ]
         }

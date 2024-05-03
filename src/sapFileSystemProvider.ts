@@ -9,7 +9,7 @@ export class SapFile implements vscode.FileStat {
 	ctime: number;
 	mtime: number;
 	size: number;
-	
+
 	name: string;
 	data: Uint8Array;
 	active: boolean;
@@ -45,7 +45,7 @@ export class SapDirectory implements vscode.FileStat {
 export type SapEntry = SapFile | SapDirectory;
 
 export class SapFileSystemProvider implements vscode.FileSystemProvider {
-	constructor(public readonly tenants: Map<string, SapTenant>) {}
+	constructor(public readonly tenants: Map<string, SapTenant>) { }
 
 	async stat(uri: vscode.Uri): Promise<SapEntry> {
 		const entry = await this.lookup(uri, true);
@@ -55,7 +55,7 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 	readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
 		return this.lookup(uri).then((entry: SapDirectory) => {
 			if (entry.type != vscode.FileType.Directory) throw 'Not a directory';
-			
+
 			return Array.from(entry.entries.entries()).map(e => ([e[0], e[1].type]));
 		});
 	}
@@ -71,7 +71,11 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 		return entry.data;
 	}
 
-	async writeFile(uri: vscode.Uri, content: Uint8Array, options: { readonly create: boolean; readonly overwrite: boolean; }): Promise<void> {
+	async writeFile(uri: vscode.Uri, content: Uint8Array, options: {
+		readonly create: boolean;
+		readonly overwrite: boolean;
+		readonly changeId: string;
+	}): Promise<void> {
 		const [filepath, tenantName] = this.getFileRequestFromURI(uri);
 		const tenant = this.tenants.get(tenantName);
 
@@ -82,7 +86,16 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 		const contentString = new TextDecoder('utf8').decode(content);
 
 		let url = `/sap/hana/xs/dt/base/file${filepath}`;
+
+		const headers = {};
+		if (options.changeId) {
+			headers['Sapbackpack'] = JSON.stringify({ "ChangeId": options.changeId });
+		} else {
+			headers['Sapbackpack'] = '{"Activate":false})';
+		}
+
 		const response = await tenant.request({
+			headers: headers,
 			method: 'PUT',
 			url,
 			data: contentString
@@ -132,7 +145,7 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 			throw vscode.FileSystemError.Unavailable(uri);
 		});
 		if (response.status != 200) {
-			throw vscode.FileSystemError.Unavailable(url); 
+			throw vscode.FileSystemError.Unavailable(url);
 		}
 
 		const contentType: string = getHeaderParameter(response.headers, 'content-type');

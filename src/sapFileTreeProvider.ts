@@ -72,6 +72,9 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileItem>
 					const active = c['Attributes']?.['SapBackPack']?.['Activated'] ?? false;
 					if (!active) {
 						item.tooltip += ' (inactive)';
+						item.contextValue = 'fileInactive';
+					} else {
+						item.contextValue = 'file';
 					}
 				}
 

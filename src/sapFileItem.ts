@@ -11,21 +11,23 @@ export class SapFileItem extends vscode.TreeItem {
 	) {
 		super(label, isFolder ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
 
-		this.tooltip = `${tenantName}${path}`;
+		this.tooltip = `[${tenantName}] ${path}`;
+		this.resourceUri = vscode.Uri.from({
+			scheme: 'sapHanaStudio',
+			authority: tenantName,
+			path,
+			// query: Object.entries(metadata).map(e => `${e[0]}=${e[1]}`).join('&')
+		});
 		if (isTenant) {
 			this.iconPath = new vscode.ThemeIcon('database');
 		} else if (isFolder) {
 			this.iconPath = vscode.ThemeIcon.Folder;
-			this.resourceUri = vscode.Uri.parse(label);
 		} else {
-			const uri = vscode.Uri.parse(`sapHanaStudio://${tenantName}${path}`);
-
 			this.iconPath = vscode.ThemeIcon.File;
-			this.resourceUri = vscode.Uri.parse(label);
 			this.command = {
 				title: "",
 				command: "vscode.open",
-				arguments: [ uri ]
+				arguments: [ this.resourceUri ]
 			};
 		}
 	}

@@ -11,6 +11,7 @@ export enum LoginStatus {
 
 export class SapTenant {
 	public loginStatus: LoginStatus = LoginStatus.Unchecked;
+	public currentUser: string = '';
 
 	constructor(
 		public readonly name: string,
@@ -47,6 +48,7 @@ export class SapTenant {
 			if (response.status === 200) {
 				if (response.data.login) {
 					this.loginStatus = LoginStatus.LoggedIn;
+					this.currentUser = response.data.username;
 				} else if (response.data.pwdChange) {
 					await this.clearCookies();
 					this.loginStatus = LoginStatus.NeedPasswordChange;
@@ -56,12 +58,12 @@ export class SapTenant {
 				}
 				return this.loginStatus;
 			} else {
-				const loginErr = `Error when checking loggin status (code ${response.status}): ${response.statusText}`;
+				const loginErr = `Error when checking login status (code ${response.status}): ${response.statusText}`;
 				throw loginErr;
 			}
 		}).catch(err => {
 			if (err instanceof axios.AxiosError) {
-				if (err.response.status === 503) {
+				if ([404, 503].indexOf(err.response.status) != -1) {
 					this.loginStatus = LoginStatus.Unavailable;
 					return this.loginStatus;
 				}
@@ -70,38 +72,34 @@ export class SapTenant {
 		});
 	}
 
-	public async getCSRFToken(): Promise<string> {
-		// if (this.csrfToken == null) {
-			const headers = {
-				'X-CSRF-Token': 'Fetch',
-				'Cookie': (await this.getCookies()).join('; ')
-			};
-	
-			const response = await axios({
-				method: 'GET',
-				url: new URL('/sap/hana/xs/formLogin/token.xsjs', this.baseUrl).href,
-				headers: headers
-			});
-	
-			if (response.status === 200) {
-				return response.headers['x-csrf-token'];
-			} else {
-				const tokenErr = `Error when checking loggin status (code ${response.status}): ${response.statusText}`;
-				throw tokenErr;
-			}
-		// }
-		// return this.csrfToken;
+	public async getCSRFToken(fromLogin: boolean = false): Promise<string> {
+		const headers = {
+			'X-CSRF-Token': 'Fetch',
+			'Cookie': (await this.getCookies()).join('; ')
+		};
+
+		const response = await axios({
+			method: 'GET',
+			url: new URL(fromLogin ? '/sap/hana/xs/formLogin/token.xsjs' : '/sap/hana/ide/common/remote/server/csrf.xsjs', this.baseUrl).href,
+			headers: headers
+		});
+
+		if (response.status === 200) {
+			return response.headers['x-csrf-token'];
+		} else {
+			throw new Error(`Error when checking token (code ${response.status}): ${response.statusText}`);
+		}
 	}
 
 	public async login(username: string, password: string): Promise<LoginStatus> {
-		const csrfToken = await this.getCSRFToken();
+		const csrfToken = await this.getCSRFToken(true);
 
 		const headers = {
 			'Content-Type': 'application/x-www-form-urlencoded',
 			'X-CSRF-Token': csrfToken
 		};
 		
-		const response = await axios({
+		return axios({
 			method: 'POST',
 			url: new URL('/sap/hana/xs/formLogin/login.xscfunc', this.baseUrl).href,
 			headers: headers,
@@ -109,14 +107,48 @@ export class SapTenant {
 				'xs-username': username,
 				'xs-password': password
 			}
+		}).then(async (response) => {
+			if (response.status === 200) {
+				await this.setCookies(response.headers['set-cookie']);
+				this.loginStatus = LoginStatus.LoggedIn;
+				this.currentUser = username;
+				return this.loginStatus;
+			} else {
+				const loginErr = `Error when checking login status (code ${response.status}): ${response.statusText}`;
+				throw loginErr;
+			}
+		}).catch(async (err) => {
+			if (err instanceof axios.AxiosError) {
+				if ([404, 503].indexOf(err.response.status) != -1) {
+					await this.clearCookies();
+					this.loginStatus = LoginStatus.Unavailable;
+					return this.loginStatus;
+				}
+			}
+			throw err;
+		});
+	}
+
+	public async logout(): Promise<LoginStatus> { 
+		const csrfToken = await this.getCSRFToken();
+
+		const headers = {
+			'X-CSRF-Token': csrfToken,
+			'Cookie': (await this.getCookies()).join('; ')
+		};
+
+		const response = await axios({
+			method: 'POST',
+			url: new URL('/sap/hana/ide/common/plugin/init/server/logout.xscfunc', this.baseUrl).href,
+			headers: headers
 		});
 
 		if (response.status === 200) {
-			await this.setCookies(response.headers['set-cookie']);
-			this.loginStatus = LoginStatus.LoggedIn;
+			await this.clearCookies();
+			this.loginStatus = LoginStatus.NotLogged;
+			this.currentUser = '';
 		} else {
-			const tokenErr = `Error when checking loggin status (code ${response.status}): ${response.statusText}`;
-			throw tokenErr;
+			throw new Error(`Error when logging out (code ${response.status}): ${response.statusText}`);
 		}
 
 		return this.loginStatus;
@@ -126,7 +158,7 @@ export class SapTenant {
 		config.headers = config.headers ?? {};
 		config.headers['Cookie'] = (await this.getCookies()).join('; ');
 
-		if (['post', 'put'].indexOf(config.method.toLowerCase()) != -1) {
+		if (['post', 'put', 'delete'].indexOf(config.method.toLowerCase()) != -1) {
 			config.headers['X-CSRF-Token'] = await this.getCSRFToken();
 		}
 
