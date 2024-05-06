@@ -1,5 +1,7 @@
 import axios from "axios";
 import * as vscode from 'vscode';
+import path from 'path';
+import { getCommonParent, getHeaderParameter } from "./util";
 
 export enum LoginStatus { 
 	Unchecked,
@@ -8,6 +10,27 @@ export enum LoginStatus {
 	NeedPasswordChange,
 	Unavailable
 };
+
+export type Changelist = {
+	changeId: string,
+	description: string,
+	status: number,
+	createdOn: Date,
+	createdBy: string
+};
+
+export type ChangedFileMeta = {
+	path: string,
+	changeId: string
+};
+
+export type ChangedFilesCollection = {
+	unassigned: string[],
+	assigned: ChangedFileMeta[],
+	assignedNotContributor: ChangedFileMeta[]
+};
+
+export class LoggedOutError extends Error { };
 
 export class SapTenant {
 	public loginStatus: LoginStatus = LoginStatus.Unchecked;
@@ -164,6 +187,205 @@ export class SapTenant {
 
 		config.baseURL = this.baseUrl;
 
-		return axios(config);
+		const response = await axios(config);
+		const loggedOut = getHeaderParameter(response.headers, 'x-sap-login-page', null);
+
+		if (loggedOut) throw new LoggedOutError();
+
+		return response;
+	}
+
+	public async getChangelists(
+		filters: {
+			currentUser?: boolean,
+			user?: string,
+			status?: number
+		} = {}
+	): Promise<Changelist[]> {
+		filters = {
+			currentUser: true,
+			status: 1,
+			...filters
+		};
+	
+		const sapBackPack = {};
+		if (filters.currentUser) {
+			sapBackPack['User'] = this.currentUser;
+		}
+		if (filters.user) {
+			sapBackPack['User'] = filters.user
+		}
+		if (filters.status) {
+			sapBackPack['Status'] = filters.status;
+		}
+	
+		const listResponse = await this.request({
+			headers: {
+				'Sapbackpack': JSON.stringify(sapBackPack)
+			},
+			method: 'GET',
+			url: '/sap/hana/xs/dt/base/change'
+		});
+	
+		return (listResponse.data as any[]).map(changelist => ({
+			changeId: changelist['changeID'],
+			description: changelist['description'],
+			status: changelist['status'],
+			createdOn: new Date(changelist['createdOn']),
+			createdBy: changelist['createdBy']
+		}));
+	}
+
+	public queryChangelist(changelists: Changelist[]): Promise<Changelist> {
+		changelists.sort((a, b) => b[0].localeCompare(a[0]));
+		type ChangelistItem = vscode.QuickPickItem & { changelist: Changelist };
+	
+		const toOptions = (list: Changelist[]): ChangelistItem[] => {
+			return list.map(c => ({
+				changelist: c,
+				label: c.changeId == null ? c.description : `${c.changeId} - ${c.description}`
+			}));
+		};
+	
+		const changelistPick = vscode.window.createQuickPick<ChangelistItem>();
+		changelistPick.title = 'Changelist';
+		changelistPick.placeholder = 'Select a target changelist or provide the description to create one';
+		changelistPick.items = toOptions(changelists);
+	
+		return new Promise((resolve, reject) => {
+			let resolved = false;
+	
+			changelistPick.onDidAccept(async () => {
+				const changelistItem = changelistPick.activeItems[0];
+				let isNewChangelist = changelistItem.changelist.changeId == null;
+				if (isNewChangelist) {
+					const newChangelistResponse = await this.request({
+						method: 'POST',
+						url: '/sap/hana/xs/dt/base/change',
+						data: {
+							"Description": changelistItem.changelist.description
+						}
+					});
+					changelistItem.changelist = {
+						changeId: newChangelistResponse.data['ChangeId'],
+						description: changelistItem.changelist.description,
+						createdBy: this.currentUser,
+						createdOn: new Date(),
+						status: 1
+					};
+				}
+	
+				resolve(changelistItem.changelist);
+				resolved = true;
+				changelistPick.hide();
+			});
+			changelistPick.onDidChangeValue(() => {
+				let newChangelists = changelists;
+				if (changelistPick.value != '' && changelists.findIndex(c => c[0] == changelistPick.value) == -1) {
+					newChangelists = [{
+						changeId: null,
+						description: changelistPick.value,
+						status: null,
+						createdBy: null,
+						createdOn: null
+					}, ...changelists];
+				}
+				changelistPick.items = toOptions(newChangelists);
+			});
+			changelistPick.onDidHide(() => {
+				changelistPick.dispose();
+				if (!resolved) resolve(null);
+			});
+			changelistPick.show();
+		});
+	}
+
+	public async checkChangedFiles(uris: vscode.Uri[], fromPackage: boolean = false): Promise<ChangedFilesCollection> {
+		let sapBackPack = {
+			'MassTransfer': true,
+			'Mode': fromPackage ? 'ACTIVATE_ALL' : undefined,
+			'MassTransferData': uris.map(uri => fromPackage ? ({
+				'Path': uri.path.slice(1),
+				'Dir': true
+			}) : ({
+				'Pkg': path.dirname(uri.path.slice(1)),
+				'Name': path.basename(uri.path),
+				'Dir': false
+			}))
+		};
+		const filesMeta = await this.request({
+			method: 'GET',
+			url: '/sap/hana/xs/dt/base/change',
+			headers: {
+				'SapBackPack': JSON.stringify(sapBackPack)
+			}
+		});
+	
+		const unassigned: any[] = filesMeta.data['Unassigned'];
+		const assigned: any[] = filesMeta.data['AssignedContributor'];
+		const assignedNotContributor: any[] = filesMeta.data['AssignedNotContributor'];
+	
+		return {
+			unassigned: unassigned.map(f => f['Path']),
+			assigned: assigned.map(f => ({ path: f['Path'], changeId: f['ChangeId'] })),
+			assignedNotContributor: assignedNotContributor.map(f => ({ path: f['Path'], changeId: f['ChangeId'] }))
+		};
+	}
+
+	public async activateFiles(uris: vscode.Uri[], fromPackage: boolean = false): Promise<void> {
+		let { unassigned, assigned, assignedNotContributor } = await this.checkChangedFiles(uris, fromPackage);
+	
+		if (unassigned.length > 0) {
+			vscode.window.showInformationMessage(`Choose an changelist to add the following files:\n${unassigned.join('\n')}`);
+	
+			const changelistOptions = await this.getChangelists();
+			const changelist = await this.queryChangelist(changelistOptions);
+	
+			if (changelist != null) {
+				assigned = assigned.concat(unassigned.map(u => ({
+					path: u,
+					changeId: changelist.changeId
+				})));
+			}
+		}
+	
+		if (assigned.length > 0) {
+			let sapBackPack = {
+				'MassTransfer': true,
+				'Activate': true,
+				'ChangeIdList': assigned.map(f => ({'Path': f.path, 'ChangeId': f.changeId}))
+			};
+			const rootPath = getCommonParent(assigned.map(a => path.dirname(a.path)));
+			const activateResponse = await this.request({
+				method: 'PUT',
+				url: `/sap/hana/xs/dt/base/file/${rootPath}?parts=meta`,
+				headers: {
+					'SapBackPack': JSON.stringify(sapBackPack)
+				}
+			}).catch(err => {
+				throw err;
+			});
+		}
+	
+		if (assignedNotContributor.length > 0) {
+			const unsasignedContent = assignedNotContributor.map(u => `- ${u.path} (Assigned to the changelist ${u.changeId})`).join('\n');
+			vscode.workspace.openTextDocument({ content: `Couldn't activate the following files, as you aren't a contributor to then:\n${unsasignedContent}` });
+		}
+	}
+
+	public async revertFiles(uris: vscode.Uri[]): Promise<void> {
+		const requests = await Promise.all(uris.map(uri => {
+			let sapBackPack = {
+				'Revert': true,
+				'Workspace': "",
+			};
+			return this.request({
+				method: 'DELETE',
+				url: `/sap/hana/xs/dt/base/file${uri.path}`,
+				headers: {
+					'SapBackPack': JSON.stringify(sapBackPack)
+				}
+			});
+		}));
 	}
 }

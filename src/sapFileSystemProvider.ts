@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { SapTenant } from './sapTenant';
+import { LoggedOutError, SapTenant } from './sapTenant';
 import * as axios from 'axios';
-import { getHeaderParameter, queryChangelist } from './util';
+import { getHeaderParameter } from './util';
 
 export class SapFile implements vscode.FileStat {
 	type: vscode.FileType;
@@ -74,8 +74,7 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 		readonly create?: boolean;
 		readonly overwrite?: boolean;
 	} = {}): Promise<void> {
-		const [filepath, tenantName] = this.getFileRequestFromURI(uri);
-		const tenant = this.tenants.get(tenantName);
+		const tenant = this.tenants.get(uri.authority);
 
 		if (tenant == null) {
 			throw vscode.FileSystemError.Unavailable(uri);
@@ -91,7 +90,7 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 		}
 		const contentString = new TextDecoder('utf8').decode(content);
 
-		let url = `/sap/hana/xs/dt/base/file${filepath}`;
+		let url = `/sap/hana/xs/dt/base/file${uri.path}`;
 
 		const headers = {
 			'Content-Type': 'text/plain; charset=utf-8',
@@ -104,6 +103,9 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 			url,
 			data: contentString
 		}).catch((err: axios.AxiosError) => {
+			if (err instanceof LoggedOutError) {
+				throw vscode.FileSystemError.Unavailable(uri);
+			}
 			if (err.response) {
 				if (err.response.status == 404) throw vscode.FileSystemError.FileNotFound(uri);
 			}
@@ -124,10 +126,16 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 		throw new Error('Method not implemented.');
 	}
 
+	emitChanged(uri: vscode.Uri): void {
+		this._fireSoon({
+			type: vscode.FileChangeType.Changed,
+			uri
+		});
+	}
+
 	// Called to get file or folder info
 	private async lookup(uri: vscode.Uri, statOnly: boolean = false): Promise<SapEntry> {
-		const [filepath, tenantName] = this.getFileRequestFromURI(uri);
-		const tenant = this.tenants.get(tenantName);
+		const tenant = this.tenants.get(uri.authority);
 
 		if (tenant == null) {
 			throw vscode.FileSystemError.Unavailable(uri);
@@ -135,15 +143,18 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 
 		const filename = path.basename(uri.path);
 
-		let url = `/sap/hana/xs/dt/base/file${filepath}`;
+		let url = `/sap/hana/xs/dt/base/file${uri.path}`;
 		if (statOnly) {
 			url += '?parts=meta';
 		} else {
 			url += '?depth=1';
 		}
 
-		const response = await tenant.request({ method: 'GET', url }).catch((err: axios.AxiosError) => {
-			if (err.response) {
+		const response = await tenant.request({ method: 'GET', url }).catch((err) => {
+			if (err instanceof LoggedOutError) {
+				throw vscode.FileSystemError.Unavailable(uri);
+			}
+			if (err instanceof axios.AxiosError && err.response) {
 				if (err.response.status == 404) throw vscode.FileSystemError.FileNotFound(uri);
 			}
 			throw vscode.FileSystemError.Unavailable(uri);
@@ -177,14 +188,9 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 			}
 			return dir;
 		} else {
-			return new SapFile(data['Name']);
+			const file = new SapFile(data['Name']);
+			return file;
 		}
-	}
-
-	private getFileRequestFromURI(uri: vscode.Uri): [string, string] {
-		const tenantName = uri.authority;
-		const filepath = uri.path;
-		return [filepath, tenantName];
 	}
 
 	// Event management

@@ -44,6 +44,16 @@
                 "icon": "$(git-commit)"
             },
             {
+                "command": "sapHanaStudio.explorer.revertFile",
+                "title": "Revert File",
+                "icon": "$(notebook-revert)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.copyFilePath",
+                "title": "Copy File Path",
+                "icon": "$(copy)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.activateAll",
                 "title": "Activate All",
                 "icon": "$(git-commit)"
@@ -107,6 +117,14 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.explorer.revertFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.activateAll",
                     "when": "false"
                 },
@@ -130,37 +148,52 @@
                 {
                     "command": "sapHanaStudio.login",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenantOff",
-                    "group": "menu@1"
+                    "group": "tenant@1"
                 },
                 {
                     "command": "sapHanaStudio.logout",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenant",
-                    "group": "menu@2"
+                    "group": "tenant@1"
                 },
                 {
                     "command": "sapHanaStudio.deleteTenant",
                     "when": "view == sapHanaStudioExplorer && (viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)",
-                    "group": "menu@3"
+                    "group": "tenant@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "group": "tenant@3"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
                     "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
-                    "group": "menu@4"
+                    "group": "file@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.revertFile",
+                    "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
+                    "group": "file@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@3"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateAll",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
-                    "group": "menu@4"
+                    "group": "package@1"
                 },
                 {
                     "command": "sapHanaStudio.explorer.checkInactive",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
-                    "group": "menu@5"
+                    "group": "package@2"
                 },
                 {
                     "command": "sapHanaStudio.explorer.refresh",
-                    "when": "view == sapHanaStudioExplorer && (viewItem == package || viewItem == tenant)",
-                    "group": "menu@6"
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "package@3"
                 }
             ]
         }
