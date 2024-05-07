@@ -1,23 +1,28 @@
 import * as vscode from 'vscode';
-import { LoginStatus, SapTenant } from './sapTenant';
+import { LoggedOutError, LoginStatus, SapTenant } from './sapTenant';
 
 export class SapTenantTreeItem extends vscode.TreeItem {
 	public readonly path: vscode.Uri;
 
 	constructor(
 		public readonly tenantName: string,
-		public readonly loginStatus: LoginStatus
+		public loginStatus: LoginStatus
 	) {
 		super(`${tenantName}`, vscode.TreeItemCollapsibleState.None);
-
-		this.tooltip = `${tenantName} Tenant`;
+		
 		this.iconPath = new vscode.ThemeIcon('database');
 		this.path = vscode.Uri.from({
 			scheme: 'sapHanaStudio',
 			authority: tenantName
 		});
 
-		switch (loginStatus) {
+		this.updateContext();
+	}
+
+	updateContext(): void {
+		this.tooltip = `${this.tenantName} Tenant`;
+
+		switch (this.loginStatus) {
 			case LoginStatus.LoggedIn: {
 				this.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
 				this.contextValue = 'tenant';
@@ -36,7 +41,7 @@ export class SapTenantTreeItem extends vscode.TreeItem {
 			case LoginStatus.NeedPasswordChange: case LoginStatus.Unavailable: {
 				this.collapsibleState = vscode.TreeItemCollapsibleState.None;
 				this.contextValue = 'tenantInvalid';
-				if (loginStatus == LoginStatus.Unavailable) {
+				if (this.loginStatus == LoginStatus.Unavailable) {
 					this.label += ' (Unavailable)';
 					this.tooltip += ` (Unavailable)`;
 				}
@@ -74,17 +79,22 @@ export class SapFileTreeItem extends vscode.TreeItem {
 	constructor(
 		public parent: SapFileTreeEntry,
 		public readonly name: string,
-		public readonly active: boolean
+		public active: boolean
 	) {
 		super(`${name}`, vscode.TreeItemCollapsibleState.None);
 
 		this.path = parent.path.with({
 			path: parent.path.path + '/' + name
 		});
-
-		this.tooltip = `${this.path.path}`;
 		this.iconPath = vscode.ThemeIcon.File;
-		if (!active) {
+
+		this.updateContext();
+	}
+
+	updateContext(): void {
+		this.tooltip = `${this.path.path}`;
+
+		if (!this.active) {
 			this.tooltip += ' (inactive)';
 			this.contextValue = 'fileInactive';
 		} else {
@@ -96,7 +106,7 @@ export class SapFileTreeItem extends vscode.TreeItem {
 		this.command = {
 			title: "",
 			command: "vscode.open",
-			arguments: [ this.path, { preserveFocus: true } ]
+			arguments: [ this.path ]
 		};
 	}
 }
@@ -113,6 +123,7 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileTreeE
 
 	getTreeItem(element: SapFileTreeEntry): vscode.TreeItem {
 		this.currentTreeItems.set(element.path.authority + element.path.path, element);
+
 		return element;
 	}
 
@@ -141,6 +152,11 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileTreeE
 			const tree: any = (await tenant.request({
 				method: 'GET',
 				url: isTenant ? '/sap/hana/xs/dt/base/file?depth=1' : `/sap/hana/xs/dt/base/file${element.path.path}?depth=1`
+			}).catch(err => {
+				if (err instanceof LoggedOutError) {
+					setTimeout(() => this.refresh(), 1);
+				}
+				throw err;
 			})).data;
 			const children: any[] = tree['Children'] ?? [];
 			children.sort((a, b) => {

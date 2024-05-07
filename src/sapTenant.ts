@@ -190,7 +190,10 @@ export class SapTenant {
 		const response = await axios(config);
 		const loggedOut = getHeaderParameter(response.headers, 'x-sap-login-page', null);
 
-		if (loggedOut) throw new LoggedOutError();
+		if (loggedOut) {
+			this.loginStatus = LoginStatus.NotLogged;
+			throw new LoggedOutError();
+		}
 
 		return response;
 	}
@@ -225,6 +228,8 @@ export class SapTenant {
 			},
 			method: 'GET',
 			url: '/sap/hana/xs/dt/base/change'
+		}).catch(err => {
+			throw err;
 		});
 	
 		return (listResponse.data as any[]).map(changelist => ({
@@ -300,6 +305,17 @@ export class SapTenant {
 		});
 	}
 
+	public async checkChangingTrackEnabled(): Promise<boolean> {
+		const response = await this.request({
+			method: 'GET',
+			url: '/sap/hana/xs/dt/base/change'
+		}).catch(err => {
+			throw err;
+		});
+
+		return response.data['ChangeTrackingStatus']
+	}
+
 	public async checkChangedFiles(uris: vscode.Uri[], fromPackage: boolean = false): Promise<ChangedFilesCollection> {
 		let sapBackPack = {
 			'MassTransfer': true,
@@ -319,6 +335,8 @@ export class SapTenant {
 			headers: {
 				'SapBackPack': JSON.stringify(sapBackPack)
 			}
+		}).catch(err => {
+			throw err;
 		});
 	
 		const unassigned: any[] = filesMeta.data['Unassigned'];
@@ -333,44 +351,59 @@ export class SapTenant {
 	}
 
 	public async activateFiles(uris: vscode.Uri[], fromPackage: boolean = false): Promise<void> {
-		let { unassigned, assigned, assignedNotContributor } = await this.checkChangedFiles(uris, fromPackage);
+		const isChangeTracking = await this.checkChangingTrackEnabled();
+
+		let activateFiles: [string, string][] = [];
+		if (isChangeTracking) {
+			let { unassigned, assigned, assignedNotContributor } = await this.checkChangedFiles(uris, fromPackage);
 	
-		if (unassigned.length > 0) {
-			vscode.workspace.openTextDocument({ content: `Choose an changelist to add the following files:\n${unassigned.join('\n')}` });
-	
-			const changelistOptions = await this.getChangelists();
-			const changelist = await this.queryChangelist(changelistOptions);
-	
-			if (changelist != null) {
-				assigned = assigned.concat(unassigned.map(u => ({
-					path: u,
-					changeId: changelist.changeId
-				})));
+			if (unassigned.length > 0) {
+				const unsasignedContent = unassigned.map(u => `- ${u}`).join('\n');
+				vscode.workspace.openTextDocument({ content: `Choose an changelist to add the following files:\n${unsasignedContent}` });
+		
+				const changelistOptions = await this.getChangelists();
+				const changelist = await this.queryChangelist(changelistOptions);
+		
+				if (changelist != null) {
+					assigned = assigned.concat(unassigned.map(u => ({
+						path: u,
+						changeId: changelist.changeId
+					})));
+				}
 			}
+
+			if (assignedNotContributor.length > 0) {
+				const unsasignedContent = assignedNotContributor.map(u => `- ${u.path} (Assigned to the changelist ${u.changeId})`).join('\n');
+				vscode.workspace.openTextDocument({ content: `Couldn't activate the following files, as you aren't a contributor to then:\n${unsasignedContent}` });
+			}
+
+			activateFiles = assigned.map(f => [f.path, f.changeId]);
+		} else {
+			activateFiles = uris.map(u => [u.path, undefined]);
 		}
 	
-		if (assigned.length == 1) {
+		if (activateFiles.length == 1) {
 			let sapBackPack = {
-				'Name': path.basename(assigned[0].path),
+				'Name': path.basename(activateFiles[0][0]),
 				'Activate': true,
-				'ChangeId': assigned[0].changeId
+				'ChangeId': activateFiles[0][1]
 			};
 			const activateResponse = await this.request({
 				method: 'PUT',
-				url: `/sap/hana/xs/dt/base/file/${assigned[0].path}?parts=meta`,
+				url: `/sap/hana/xs/dt/base/file/${activateFiles[0][0]}?parts=meta`,
 				headers: {
 					'SapBackPack': JSON.stringify(sapBackPack)
 				}
 			}).catch(err => {
 				throw err;
 			});
-		} else if (assigned.length > 1) {
+		} else if (activateFiles.length > 1) {
 			let sapBackPack = {
 				'MassTransfer': true,
 				'Activate': true,
-				'ChangeIdList': assigned.map(f => ({'Path': f.path, 'ChangeId': f.changeId}))
+				'ChangeIdList': activateFiles.map(f => ({'Path': f[0], 'ChangeId': f[1]}))
 			};
-			const rootPath = getCommonParent(assigned.map(a => path.dirname(a.path)));
+			const rootPath = getCommonParent(activateFiles.map(a => path.dirname(a[0])));
 			const activateResponse = await this.request({
 				method: 'PUT',
 				url: `/sap/hana/xs/dt/base/file/${rootPath}?parts=meta`,
@@ -380,11 +413,6 @@ export class SapTenant {
 			}).catch(err => {
 				throw err;
 			});
-		}
-	
-		if (assignedNotContributor.length > 0) {
-			const unsasignedContent = assignedNotContributor.map(u => `- ${u.path} (Assigned to the changelist ${u.changeId})`).join('\n');
-			vscode.workspace.openTextDocument({ content: `Couldn't activate the following files, as you aren't a contributor to then:\n${unsasignedContent}` });
 		}
 	}
 
@@ -400,6 +428,8 @@ export class SapTenant {
 				headers: {
 					'SapBackPack': JSON.stringify(sapBackPack)
 				}
+			}).catch(err => {
+				throw err;
 			});
 		}));
 	}

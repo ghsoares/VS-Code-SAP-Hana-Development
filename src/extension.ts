@@ -66,22 +66,17 @@ export function activate(context: vscode.ExtensionContext) {
 				switch (status) {
 					case LoginStatus.LoggedIn: {
 						vscode.window.showInformationMessage('Logged successfully!');
-						item.contextValue = 'tenant';
-						item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
 					} break;
 					case LoginStatus.Unavailable: {
 						vscode.window.showErrorMessage(`'${tenant.name}' is not available`);
-						item.contextValue = 'tenantInvalid';
-						item.collapsibleState = vscode.TreeItemCollapsibleState.None;
 					} break;
 					case LoginStatus.NeedPasswordChange: {
 						vscode.window.showWarningMessage(`Must change '${tenant.name}' tenant password`);
-						item.contextValue = 'tenantInvalid';
-						item.collapsibleState = vscode.TreeItemCollapsibleState.None;
 					} break;
 				}
-				fileTreeProvider.refreshPath(item.path, true);
-				changelistTreeProvider.refreshPath(item.path, true);
+				item.loginStatus = status;
+				item.updateContext();
+				fileTreeProvider.refresh(item);
 			}).catch(err => {
 				vscode.window.showErrorMessage(`Couldn't login: ${err}`);
 			});
@@ -106,8 +101,8 @@ export function activate(context: vscode.ExtensionContext) {
 			return tenant.logout().then(status => {
 				if (status == LoginStatus.NotLogged) {
 					vscode.window.showInformationMessage('Logged out successfully!');
-					item.contextValue = 'tenantOff';
-					item.collapsibleState = vscode.TreeItemCollapsibleState.None;
+					item.loginStatus = LoginStatus.NotLogged;
+					item.updateContext();
 					fileTreeProvider.refresh(item);
 				}
 			}).catch(err => {
@@ -183,7 +178,9 @@ export function activate(context: vscode.ExtensionContext) {
 		}, async () => {
 			await tenant.activateFiles([item.path]);
 			vscode.window.showInformationMessage(`${item.path.path} activated successfully!`);
-			fileTreeProvider.refresh(item.parent);
+			item.active = true;
+			item.updateContext();
+			fileTreeProvider.refresh(item);
 		});
 	}));
 
@@ -205,7 +202,9 @@ export function activate(context: vscode.ExtensionContext) {
 		}, async () => {
 			await tenant.revertFiles([item.path]);
 			vscode.window.showInformationMessage(`${item.path.path} reverted successfully!`);
-			fileTreeProvider.refresh(item.parent);
+			item.active = true;
+			item.updateContext();
+			fileTreeProvider.refresh(item);
 			fileProvider.emitChanged(item.path);
 		});
 	}));
@@ -237,7 +236,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}, async () => {
 			await tenant.activateFiles([item.path], true);
 			vscode.window.showInformationMessage(`Files under '${item.path.path}' activated successfully!`);
-			fileTreeProvider.refresh(item.parent);
+			fileTreeProvider.refresh(item);
 		});
 	}));
 
