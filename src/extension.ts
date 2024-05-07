@@ -220,7 +220,7 @@ export function activate(context: vscode.ExtensionContext) {
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.activateAll', async (item: SapFileTreeEntry) => {
-		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
+		if (item == null || !(item instanceof SapFolderTreeItem)) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
@@ -253,14 +253,23 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const files = await tenant.checkChangedFiles([item.path], true);
-		const inactiveFiles = files.unassigned.concat(
-			files.assigned.map(f => f.path)
-		);
-		if (inactiveFiles.length == 0) {
+		const files = await vscode.window.withProgress({
+			title: `Locating inactive files under '${item.path.path}'...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			const files = await tenant.checkChangedFiles([item.path], true);
+			const inactiveFiles = files.unassigned.concat(
+				files.assigned.map(f => f.path)
+			).concat(
+				files.assignedNotContributor.map(f => f.path)
+			);
+			return inactiveFiles;
+		});
+		
+		if (files.length == 0) {
 			vscode.window.showInformationMessage(`No inactive files found under '${item.path.path}'`);
 		} else {
-			const inactiveContent = inactiveFiles.map(f => '- ' + f).join('\n');
+			const inactiveContent = files.map(f => '- ' + f).join('\n');
 			vscode.workspace.openTextDocument({ content: `Inactive files under '${item.path.path}':\n${inactiveContent}` });
 		}
 	}));

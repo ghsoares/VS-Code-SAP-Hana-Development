@@ -237,7 +237,7 @@ export class SapTenant {
 	}
 
 	public queryChangelist(changelists: Changelist[]): Promise<Changelist> {
-		changelists.sort((a, b) => b[0].localeCompare(a[0]));
+		changelists.sort((a, b) => b.changeId.localeCompare(a.changeId));
 		type ChangelistItem = vscode.QuickPickItem & { changelist: Changelist };
 	
 		const toOptions = (list: Changelist[]): ChangelistItem[] => {
@@ -336,7 +336,7 @@ export class SapTenant {
 		let { unassigned, assigned, assignedNotContributor } = await this.checkChangedFiles(uris, fromPackage);
 	
 		if (unassigned.length > 0) {
-			vscode.window.showInformationMessage(`Choose an changelist to add the following files:\n${unassigned.join('\n')}`);
+			vscode.workspace.openTextDocument({ content: `Choose an changelist to add the following files:\n${unassigned.join('\n')}` });
 	
 			const changelistOptions = await this.getChangelists();
 			const changelist = await this.queryChangelist(changelistOptions);
@@ -349,7 +349,22 @@ export class SapTenant {
 			}
 		}
 	
-		if (assigned.length > 0) {
+		if (assigned.length == 1) {
+			let sapBackPack = {
+				'Name': path.basename(assigned[0].path),
+				'Activate': true,
+				'ChangeId': assigned[0].changeId
+			};
+			const activateResponse = await this.request({
+				method: 'PUT',
+				url: `/sap/hana/xs/dt/base/file/${assigned[0].path}?parts=meta`,
+				headers: {
+					'SapBackPack': JSON.stringify(sapBackPack)
+				}
+			}).catch(err => {
+				throw err;
+			});
+		} else if (assigned.length > 1) {
 			let sapBackPack = {
 				'MassTransfer': true,
 				'Activate': true,
