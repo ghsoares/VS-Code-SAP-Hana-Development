@@ -150,7 +150,19 @@ export class SapFileSystemProvider implements vscode.FileSystemProvider {
 			url += '?depth=1';
 		}
 
-		const response = await tenant.request({ method: 'GET', url }).catch((err) => {
+		const sapBackPack: {[key: string]: any} = {};
+		const version = uri.query.match(/version=([^&]+)/)?.[1] ?? null;
+		if (version != null) {
+			sapBackPack['Version'] = Number(version) || undefined;
+		}
+
+		const response = await tenant.request({
+			method: 'GET',
+			url,
+			headers: {
+				'SapBackPack': JSON.stringify(sapBackPack)
+			}
+		}).catch((err) => {
 			if (err instanceof LoggedOutError) {
 				throw vscode.FileSystemError.Unavailable(uri);
 			}

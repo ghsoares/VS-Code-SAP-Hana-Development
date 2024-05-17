@@ -30,6 +30,12 @@ export type ChangedFilesCollection = {
 	assignedNotContributor: ChangedFileMeta[]
 };
 
+export type FileVersion = {
+	version: number,
+	activatedAt: Date,
+	activatedBy: string
+};
+
 export class LoggedOutError extends Error { };
 
 export class SapTenant {
@@ -303,6 +309,29 @@ export class SapTenant {
 			});
 			changelistPick.show();
 		});
+	}
+
+	public async getFileVersions(uri: vscode.Uri): Promise<FileVersion[]> {
+		let sapBackPack = {
+			"History": true,
+			"Versions": true
+		};
+		const filesMeta = await this.request({
+			method: 'GET',
+			url: `/sap/hana/xs/dt/base/file${uri.path}?parts=meta`,
+			headers: {
+				'SapBackPack': JSON.stringify(sapBackPack)
+			}
+		}).catch(err => {
+			throw err;
+		});
+		const history: any[] = filesMeta.data['SapBackPack']['Versions'];
+
+		return history.map(h => ({
+			version: h['Version'],
+			activatedAt: new Date(h['ActivatedAt']),
+			activatedBy: h['ActivatedBy']
+		}));
 	}
 
 	public async checkChangingTrackEnabled(): Promise<boolean> {

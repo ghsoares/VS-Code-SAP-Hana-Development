@@ -22,6 +22,8 @@ export class SapTenantTreeItem extends vscode.TreeItem {
 	updateContext(): void {
 		this.tooltip = `${this.tenantName} Tenant`;
 
+		this.command = null;
+
 		switch (this.loginStatus) {
 			case LoginStatus.LoggedIn: {
 				this.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;

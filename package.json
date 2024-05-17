@@ -49,6 +49,11 @@
                 "icon": "$(notebook-revert)"
             },
             {
+                "command": "sapHanaStudio.explorer.compareWithActive",
+                "title": "Compare With Active",
+                "icon": "$(search)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.copyFilePath",
                 "title": "Copy File Path",
                 "icon": "$(copy)"
@@ -121,6 +126,10 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.explorer.compareWithActive",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.copyFilePath",
                     "when": "false"
                 },
@@ -174,6 +183,11 @@
                     "command": "sapHanaStudio.explorer.revertFile",
                     "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
                     "group": "file@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithActive",
+                    "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
+                    "group": "package@1"
                 },
                 {
                     "command": "sapHanaStudio.explorer.copyFilePath",
