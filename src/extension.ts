@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 import { SapFileTreeEntry, SapFileTreeItem, SapFileTreeProvider, SapFolderTreeItem, SapTenantTreeItem } from './sapFileTreeProvider';
-import { LoginStatus, SapTenant } from './sapTenant';
+import { FileVersion, LoginStatus, SapTenant } from './sapTenant';
 import { SapFileSystemProvider } from './sapFileSystemProvider';
 import { SapFileDecorationProvider } from './sapFileDecorationProvider';
 import { SapChangelistTreeProvider } from './sapChangelistTreeProvider';
+import { formatDate } from './util';
 
 export function activate(context: vscode.ExtensionContext) {
 	const tenants: Map<string, SapTenant> = new Map();
@@ -242,6 +243,90 @@ export function activate(context: vscode.ExtensionContext) {
 		const rightUri = item.path;
 
 		vscode.commands.executeCommand('vscode.diff', leftUri, rightUri);
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.compareVersions', async (item: SapFileTreeEntry) => {
+		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = tenants.get(item.path.authority);
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+
+		const versions = await vscode.window.withProgress({
+			title: `Getting '${item.path.path}' versions...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			return tenant.getFileVersions(item.path);
+		});
+
+		type VersionPickItem = vscode.QuickPickItem & FileVersion;
+		const versionItems: VersionPickItem[] = versions.map(v => ({
+			...v,
+			label: `${String(v.version).padEnd(16, ' ')} - ${String(v.activatedBy).padEnd(16, ' ')} - ${formatDate(v.activatedAt)}`
+		}));
+
+		const leftVersion = await vscode.window.showQuickPick(versionItems, {
+			ignoreFocusOut: true,
+			title: 'Select version to compare from'
+		});
+		if (leftVersion == null) return;
+		versionItems.splice(versionItems.indexOf(leftVersion), 1);
+		const rightVersion = await vscode.window.showQuickPick(versionItems, {
+			title: 'Select version to compare to'
+		});
+		if (rightVersion == null) return;
+
+		const leftUri = item.path.with({
+			query: `version=${leftVersion.version}`
+		});
+		const rightUri = item.path.with({
+			query: `version=${rightVersion.version}`
+		});
+
+		vscode.commands.executeCommand('vscode.diff', leftUri, rightUri);
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.checkoutVersion', async (item: SapFileTreeEntry) => { 
+		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = tenants.get(item.path.authority);
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+
+		const versions = await vscode.window.withProgress({
+			title: `Getting '${item.path.path}' versions...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			return tenant.getFileVersions(item.path);
+		});
+
+		type VersionPickItem = vscode.QuickPickItem & FileVersion;
+		const versionItems: VersionPickItem[] = versions.map(v => ({
+			...v,
+			label: `${String(v.version).padEnd(16, ' ')} - ${String(v.activatedBy).padEnd(16, ' ')} - ${formatDate(v.activatedAt)}`
+		}));
+
+		const version = await vscode.window.showQuickPick(versionItems, {
+			ignoreFocusOut: true,
+			title: 'Select version to compare from'
+		});
+		if (version == null) return;
+
+		const uri = item.path.with({
+			query: `version=${version.version}`
+		});
+
+		vscode.commands.executeCommand('vscode.open', uri);
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.copyFilePath', async (item: SapFileTreeEntry) => {

@@ -24,3 +24,9 @@ export function getHeaderParameter(headers: any, param: string, defaultValue: an
 	param = Object.keys(headers).find(k => k.toLowerCase() == param);
 	return param == null ? defaultValue : headers[param];
 }
+
+export function formatDate(d: Date): string {
+	return String(d.getFullYear()) + '/' +
+		String(d.getMonth() + 1).padStart(2, '0') + '/' +
+		String(d.getDate()).padStart(2, '0');
+}

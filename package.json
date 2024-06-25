@@ -54,6 +54,16 @@
                 "icon": "$(search)"
             },
             {
+                "command": "sapHanaStudio.explorer.compareVersions",
+                "title": "Compare Versions",
+                "icon": "$(search)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.checkoutVersion",
+                "title": "Checkout Version",
+                "icon": "$(search)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.copyFilePath",
                 "title": "Copy File Path",
                 "icon": "$(copy)"
@@ -130,6 +140,14 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.explorer.compareVersions",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.copyFilePath",
                     "when": "false"
                 },
@@ -187,12 +205,22 @@
                 {
                     "command": "sapHanaStudio.explorer.compareWithActive",
                     "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
-                    "group": "package@1"
+                    "group": "file@3"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareVersions",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@5"
                 },
                 {
                     "command": "sapHanaStudio.explorer.copyFilePath",
                     "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
-                    "group": "file@3"
+                    "group": "file@6"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateAll",
