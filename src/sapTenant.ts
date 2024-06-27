@@ -334,6 +334,25 @@ export class SapTenant {
 		}));
 	}
 
+	public async newFile(uri: vscode.Uri): Promise<any> {
+		const baseDir = path.dirname(uri.path);
+		const name = path.basename(uri.path);
+
+		const fileCreationResponse = await this.request({
+			method: 'POST',
+			url: `/sap/hana/xs/dt/base/file/${baseDir}`,
+			headers: {
+				'Slug': name,
+				'X-Create-Options': 'no-overwrite',
+				'SapBackPack': JSON.stringify({ Activate: false })
+			}
+		}).catch(err => {
+			throw err;
+		});
+
+		return fileCreationResponse.data as any;
+	}
+
 	public async checkChangingTrackEnabled(): Promise<boolean> {
 		const response = await this.request({
 			method: 'GET',

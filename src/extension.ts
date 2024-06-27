@@ -5,6 +5,7 @@ import { SapFileSystemProvider } from './sapFileSystemProvider';
 import { SapFileDecorationProvider } from './sapFileDecorationProvider';
 import { SapChangelistTreeProvider } from './sapChangelistTreeProvider';
 import { formatDate } from './util';
+import path from 'path';
 
 export function activate(context: vscode.ExtensionContext) {
 	const tenants: Map<string, SapTenant> = new Map();
@@ -159,6 +160,40 @@ export function activate(context: vscode.ExtensionContext) {
 		tenants.delete(item.tenantName);
 		await saveTenants();
 		fileTreeProvider.refresh();
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.newFile', async (item: SapFileTreeEntry) => {
+		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFileTreeItem) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = tenants.get(item.path.authority);
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+
+		const filename: string = await vscode.window.showInputBox({
+			title: "File name",
+			placeHolder: "Insert the new file's name",
+			ignoreFocusOut: true
+		});
+		if (filename == null || filename == '') return;
+
+		const newPath = item.path.with({
+			path: item.path.path + '/' + filename
+		});
+
+		const file = await vscode.window.withProgress({
+			title: "Creating file...",
+			location: vscode.ProgressLocation.Notification
+		}, () => {
+			return tenant.newFile(newPath)
+		});
+
+		vscode.window.showInformationMessage('File created!');
+		fileTreeProvider.refresh(item);
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.activateFile', async (item: SapFileTreeEntry) => {

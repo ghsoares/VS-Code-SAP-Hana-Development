@@ -34,6 +34,11 @@
                 "icon": "$(close)"
             },
             {
+                "command": "sapHanaStudio.explorer.newFile",
+                "title": "New File",
+                "icon": "$(file)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.saveFile",
                 "title": "Save File (inactive)",
                 "icon": "$(save)"
@@ -121,6 +126,10 @@
                 },
                 {
                     "command": "sapHanaStudio.deleteTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newFile",
                     "when": "false"
                 },
                 {
@@ -223,19 +232,24 @@
                     "group": "file@6"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.activateAll",
+                    "command": "sapHanaStudio.explorer.newFile",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@1"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.checkInactive",
+                    "command": "sapHanaStudio.explorer.activateAll",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@2"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.refresh",
+                    "command": "sapHanaStudio.explorer.checkInactive",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@3"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "package@4"
                 }
             ]
         }
