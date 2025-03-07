@@ -1,3 +1,5 @@
+import path from 'path';
+
 export function getCommonParent(paths: string[]): string {
 	const splitPaths = paths.map(p => p.split(/\/|\\/g).map(f => f.trim()).filter(f => f != ''));
 	const maxLen = paths.reduce((prev, curr) => Math.max(prev, curr.length), 0);
@@ -26,7 +28,28 @@ export function getHeaderParameter(headers: any, param: string, defaultValue: an
 }
 
 export function formatDate(d: Date): string {
-	return String(d.getFullYear()) + '/' +
-		String(d.getMonth() + 1).padStart(2, '0') + '/' +
-		String(d.getDate()).padStart(2, '0');
+	// return String(d.getFullYear()) + '/' +
+	// 	String(d.getMonth() + 1).padStart(2, '0') + '/' +
+	// 	String(d.getDate()).padStart(2, '0') + ' ' +
+	// 	String(d.getHours()).padStart(2, '0') + ':' +
+	// 	String(d.getMinutes()).padStart(2, '0') + ':' +
+	// 	String(d.getSeconds()).padStart(2, '0') + ':';
+	return d.toLocaleString();
+}
+
+export function joinPath(...paths: string[]): string {
+	return path.sep === '\\' ? path.join(...paths).replaceAll('\\', '/') : path.join(...paths);
+}
+
+type AnyArrayKind<T> = { 
+	length: number,
+	[index: number]: T
+};
+
+export function compareArray<T1, T2 extends AnyArrayKind<T1>>(a: T2, b: T2): boolean {
+	if (a.length != b.length) return false;
+	for (let i = a.length - 1; i >= 0; i--) {
+		if (a[i] != b[i]) return false;
+	}
+	return true;
 }

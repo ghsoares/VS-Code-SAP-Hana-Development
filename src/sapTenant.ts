@@ -19,6 +19,22 @@ export type Changelist = {
 	createdBy: string
 };
 
+export type ChagelistInfoFile = {
+	path: string,
+	isDeletion: boolean,
+	activatedBy: string,
+	activatedAt: Date,
+	deliveryUnit: string
+};
+
+export type ChangelistInfo = {
+	changeId: string,
+	createdAt: Date,
+	createdBy: String,
+	description: string,
+	entries: ChagelistInfoFile[]
+};
+
 export type ChangedFileMeta = {
 	path: string,
 	changeId: string
@@ -247,6 +263,33 @@ export class SapTenant {
 		}));
 	}
 
+	public async getChangelistInfo(id: string): Promise<ChangelistInfo> {
+		const infoResponse = await this.request({
+			method: 'GET',
+			url: `/sap/hana/xs/lm/core/ChangeMgmt.xsjs?action=readObjects&changeId=${encodeURIComponent(id)}`
+		}).catch(err => {
+			throw err;
+		});
+
+		const info = infoResponse.data as any;
+
+		const changelist: ChangelistInfo = {
+			changeId: info['changeID'],
+			createdAt: new Date(info['createdAt']),
+			createdBy: info['createdBy'],
+			description: info['description'],
+			entries: (info['entries'] as any[]).map(entry => ({
+				path: entry['package'].replaceAll('.', '/') + '/' + entry['name'] + '.' + entry['suffix'],
+				activatedBy: entry['activated_by'],
+				activatedAt: new Date(entry['activated_at']),
+				isDeletion: entry['is_deletion'] != 'O',
+				deliveryUnit: entry['delivery_unit']
+			}))
+		};
+
+		return changelist;
+	}
+
 	public queryChangelist(changelists: Changelist[]): Promise<Changelist> {
 		changelists.sort((a, b) => b.changeId.localeCompare(a.changeId));
 		type ChangelistItem = vscode.QuickPickItem & { changelist: Changelist };
@@ -277,8 +320,10 @@ export class SapTenant {
 							"Description": changelistItem.changelist.description
 						}
 					});
+					const changeId = newChangelistResponse.data['ChangeId'];
+					vscode.window.showInformationMessage(`Changelist ID ${changeId} created`);
 					changelistItem.changelist = {
-						changeId: newChangelistResponse.data['ChangeId'],
+						changeId: changeId,
 						description: changelistItem.changelist.description,
 						createdBy: this.currentUser,
 						createdOn: new Date(),
@@ -332,6 +377,27 @@ export class SapTenant {
 			activatedAt: new Date(h['ActivatedAt']),
 			activatedBy: h['ActivatedBy']
 		}));
+	}
+
+	public async newPackage(uri: vscode.Uri): Promise<any> {
+		const baseDir = path.dirname(uri.path);
+		const name = path.basename(uri.path);
+
+		const packageCreationResponse = await this.request({
+			method: 'POST',
+			url: `/sap/hana/xs/dt/base/file/${baseDir}`,
+			data: {
+				Name: name,
+				Directory: true
+			},
+			headers: {
+				'Slug': name
+			}
+		}).catch(err => {
+			throw err;
+		});
+
+		return packageCreationResponse.data as any;
 	}
 
 	public async newFile(uri: vscode.Uri): Promise<any> {

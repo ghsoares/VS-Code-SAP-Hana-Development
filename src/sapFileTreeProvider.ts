@@ -59,6 +59,7 @@ export class SapFolderTreeItem extends vscode.TreeItem {
 
 	constructor(
 		public parent: SapFileTreeEntry,
+		public tenant: SapTenantTreeItem,
 		public readonly name: string
 	) {
 		super(`${name}`, vscode.TreeItemCollapsibleState.Collapsed);
@@ -80,6 +81,7 @@ export class SapFileTreeItem extends vscode.TreeItem {
 
 	constructor(
 		public parent: SapFileTreeEntry,
+		public tenant: SapTenantTreeItem,
 		public readonly name: string,
 		public active: boolean
 	) {
@@ -148,6 +150,22 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileTreeE
 			const tenant = this.tenants.get(element.path.authority);
 			if (tenant == null) return [];
 
+			if (tenant.loginStatus === LoginStatus.Unchecked) {
+				await tenant.checkLogin().catch(err => {
+					vscode.window.showErrorMessage(`Error when checking '${tenant.name}': ${err}`);
+				});
+			}
+
+			const tenantTreeItem = element instanceof SapTenantTreeItem ? element : element.tenant;
+
+			if (tenant.loginStatus === LoginStatus.NotLogged) {
+				vscode.window.showWarningMessage(`Tenant '${tenant.name}' logged out, please log in`);
+				tenantTreeItem.loginStatus = tenant.loginStatus;
+				tenantTreeItem.updateContext();
+				this.refresh(tenantTreeItem);
+				return [];
+			}
+
 			const isTenant = element instanceof SapTenantTreeItem;
 			
 			// List folder children
@@ -156,9 +174,11 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileTreeE
 				url: isTenant ? '/sap/hana/xs/dt/base/file?depth=1' : `/sap/hana/xs/dt/base/file${element.path.path}?depth=1`
 			}).catch(err => {
 				if (err instanceof LoggedOutError) {
-					setTimeout(() => this.refresh(), 1);
+					tenantTreeItem.loginStatus = tenant.loginStatus;
+					tenantTreeItem.updateContext();
+					this.refresh(tenantTreeItem);
 				}
-				throw err;
+				return { data: { 'Children': [] } }
 			})).data;
 			const children: any[] = tree['Children'] ?? [];
 			children.sort((a, b) => {
@@ -169,11 +189,11 @@ export class SapFileTreeProvider implements vscode.TreeDataProvider<SapFileTreeE
 				const isFolder: boolean = c['Directory'];
 
 				if (isFolder) {
-					return new SapFolderTreeItem(element, c['Name']);
+					return new SapFolderTreeItem(element, tenantTreeItem, c['Name']);
 				} else {
 					const active = c['Attributes']?.['SapBackPack']?.['Activated'] ?? false;
 
-					return new SapFileTreeItem(element, c['Name'], active);
+					return new SapFileTreeItem(element, tenantTreeItem, c['Name'], active);
 				}
 			});
 		}

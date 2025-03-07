@@ -34,9 +34,19 @@
                 "icon": "$(close)"
             },
             {
+                "command": "sapHanaStudio.getFilesInChangelists",
+                "title": "Get Files in Changelists",
+                "icon": "$(search)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.newFile",
                 "title": "New File",
                 "icon": "$(file)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.newPackage",
+                "title": "New Folder",
+                "icon": "$(folder)"
             },
             {
                 "command": "sapHanaStudio.explorer.saveFile",
@@ -64,6 +74,21 @@
                 "icon": "$(search)"
             },
             {
+                "command": "sapHanaStudio.explorer.compareWithTenant",
+                "title": "Compare With Tenant",
+                "icon": "$(search)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareWithTenantActive",
+                "title": "Compare With Tenant (Active)",
+                "icon": "$(search)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareBulkFiles",
+                "title": "Compare With Tenant Bulk",
+                "icon": "$(search)"
+            },
+            {
                 "command": "sapHanaStudio.explorer.checkoutVersion",
                 "title": "Checkout Version",
                 "icon": "$(search)"
@@ -72,6 +97,16 @@
                 "command": "sapHanaStudio.explorer.copyFilePath",
                 "title": "Copy File Path",
                 "icon": "$(copy)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.copyFiles",
+                "title": "Copy Files",
+                "icon": "$(copy)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.pasteFiles",
+                "title": "Paste Files",
+                "icon": "$(paste)"
             },
             {
                 "command": "sapHanaStudio.explorer.activateAll",
@@ -129,7 +164,15 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.getFilesInChangelists",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.newFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newPackage",
                     "when": "false"
                 },
                 {
@@ -153,11 +196,31 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.explorer.compareWithTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithTenantActive",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareBulkFiles",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.checkoutVersion",
                     "when": "false"
                 },
                 {
                     "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFiles",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.pasteFiles",
                     "when": "false"
                 },
                 {
@@ -197,9 +260,19 @@
                     "group": "tenant@2"
                 },
                 {
+                    "command": "sapHanaStudio.getFilesInChangelists",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "group": "tenant@3"
+                },
+                {
                     "command": "sapHanaStudio.explorer.refresh",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenant",
                     "group": "tenant@3"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareBulkFiles",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "group": "tenant@4"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
@@ -222,14 +295,29 @@
                     "group": "file@4"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "command": "sapHanaStudio.explorer.compareWithTenant",
                     "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
                     "group": "file@5"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "command": "sapHanaStudio.explorer.compareWithTenantActive",
                     "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
                     "group": "file@6"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@7"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@8"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFiles",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
+                    "group": "file@9"
                 },
                 {
                     "command": "sapHanaStudio.explorer.newFile",
@@ -237,22 +325,44 @@
                     "group": "package@1"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.activateAll",
+                    "command": "sapHanaStudio.explorer.newPackage",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@2"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.checkInactive",
+                    "command": "sapHanaStudio.explorer.activateAll",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@3"
                 },
                 {
-                    "command": "sapHanaStudio.explorer.refresh",
+                    "command": "sapHanaStudio.explorer.checkInactive",
                     "when": "view == sapHanaStudioExplorer && viewItem == package",
                     "group": "package@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "package@5"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.pasteFiles",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package && sapHanaStudio.explorer.hasFilesToPaste",
+                    "group": "package@6"
                 }
             ]
-        }
+        },
+        "languages": [
+            {
+                "id": "javascript",
+                "extensions": [
+                    ".xsjslib",
+                    ".xsjs"
+                ],
+                "aliases": [
+                    "Sever-side Javascript"
+                ]
+            }
+        ]
     },
     "scripts": {
         "vscode:prepublish": "npm run compile",
