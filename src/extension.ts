@@ -1,23 +1,47 @@
 import * as vscode from 'vscode';
-import { SapFileTreeEntry, SapFileTreeItem, SapFileTreeProvider, SapFolderTreeItem, SapTenantTreeItem } from './sapFileTreeProvider';
-import { FileVersion, LoginStatus, SapTenant } from './sapTenant';
-import { SapFileSystemProvider } from './sapFileSystemProvider';
-import { SapFileDecorationProvider } from './sapFileDecorationProvider';
-import { SapChangelistTreeProvider } from './sapChangelistTreeProvider';
+import { SapFileTreeEntry, SapFileTreeItem, SapFileTreeProvider, SapFolderTreeItem } from './filesystem/sapFileTreeProvider';
+import { FileVersion, LoginStatus, SapTenant } from './tenant/sapTenant';
+import { SapTenantTreeItem } from './tenant/sapTreeProvider';
+import { SapFileSystemProvider } from './filesystem/sapFileSystemProvider';
+import { SapFileDecorationProvider } from './filesystem/sapFileDecorationProvider';
+import { SapChangelistTreeEntry, SapChangelistTreeItem, SapChangelistTreeProvider } from './changelist/sapChangelistTreeProvider';
 import { compareArray, formatDate, joinPath } from './util';
 import path from 'path';
+import { SapCahngelistDecorationProvider } from './changelist/sapChangelistDecorationProvider';
+
+
 
 export function activate(context: vscode.ExtensionContext) {
 	const tenants: Map<string, SapTenant> = new Map();
 
-	context.globalState.get<[string, string][]>('sapHanaStudio.tenants', []).forEach(t => {
-		tenants.set(t[0], new SapTenant(t[0], t[1], context.secrets));
+	context.globalState.get<[string, URL][]>('sapHanaStudio.tenants', []).forEach(t => {
+		tenants.set(t[0], new SapTenant(t[0], new URL(t[1]), context.secrets));
+	});
+
+	tenants.forEach((tenant, tenantName) => {
+		tenant.events.on('loginStatusChanged', () => {
+			switch (tenant.loginStatus) {
+				case LoginStatus.LoggedIn:
+					vscode.window.showInformationMessage(`Tenant '${tenantName}' logged in`);
+					break;
+				case LoginStatus.NotLogged:
+					vscode.window.showInformationMessage(`Tenant '${tenantName}' logged out`);
+					break;
+				case LoginStatus.NeedPasswordChange:
+					vscode.window.showInformationMessage(`Tenant '${tenantName}' needs to change the password`);
+					break;
+				case LoginStatus.Unavailable:
+					vscode.window.showInformationMessage(`Tenant '${tenantName}' is unavailable`);
+					break;
+			}
+		});
 	});
 
 	const fileTreeProvider = new SapFileTreeProvider(tenants);
 	const changelistTreeProvider = new SapChangelistTreeProvider(tenants)
 	const fileProvider = new SapFileSystemProvider(tenants);
 	const fileDecorationProvider = new SapFileDecorationProvider();
+	const changelistDecorationProvider = new SapCahngelistDecorationProvider();
 
 	const fileTreeView = vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: fileTreeProvider, canSelectMany: true });
 	const changelistsTreeView = vscode.window.createTreeView('sapHanaStudioChangelists', { treeDataProvider: changelistTreeProvider });
@@ -25,20 +49,21 @@ export function activate(context: vscode.ExtensionContext) {
 	let copiedFiles: vscode.Uri[] = null;
 
 	const saveTenants = async () => {
-		const saveTenants: [string, string][] = Array.from(tenants.values()).map(t => [t.name, t.baseUrl]);
+		const saveTenants: [string, URL][] = Array.from(tenants.values()).map(t => [t.name, t.baseUrl]);
 		await context.globalState.update('sapHanaStudio.tenants', saveTenants);
 	};
 
 	context.subscriptions.push(vscode.workspace.registerFileSystemProvider('sapHanaStudio', fileProvider, { isCaseSensitive: true }));
 
 	context.subscriptions.push(vscode.window.registerFileDecorationProvider(fileDecorationProvider));
+	context.subscriptions.push(vscode.window.registerFileDecorationProvider(changelistDecorationProvider));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.login', async (item: SapFileTreeEntry) => {
 		if (item == null || !(item instanceof SapTenantTreeItem)) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenant;
 		if (tenant.loginStatus == LoginStatus.LoggedIn) {
 			vscode.window.showInformationMessage(`Already logged in.`)
 			return;
@@ -66,24 +91,10 @@ export function activate(context: vscode.ExtensionContext) {
 			title: "Logging in...",
 			location: vscode.ProgressLocation.Notification
 		}, () => {
-			return tenant.login(usernameInput, passwordInput).then(status => {
-				switch (status) {
-					case LoginStatus.LoggedIn: {
-						vscode.window.showInformationMessage('Logged successfully!');
-					} break;
-					case LoginStatus.Unavailable: {
-						vscode.window.showErrorMessage(`'${tenant.name}' is not available`);
-					} break;
-					case LoginStatus.NeedPasswordChange: {
-						vscode.window.showWarningMessage(`Must change '${tenant.name}' tenant password`);
-					} break;
-				}
-				item.loginStatus = status;
-				item.updateContext();
-				fileTreeProvider.refresh(item);
-			}).catch(err => {
-				vscode.window.showErrorMessage(`Couldn't login: ${err}`);
-			});
+			return tenant.login(usernameInput, passwordInput)
+				.catch(err => {
+					vscode.window.showErrorMessage(`Couldn't login: ${err}`);
+				});
 		});
 	}));
 
@@ -92,7 +103,7 @@ export function activate(context: vscode.ExtensionContext) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
-		const tenant = tenants.get(item.tenantName);
+		const tenant = item.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showInformationMessage(`Not logged in.`)
 			return;
@@ -105,9 +116,6 @@ export function activate(context: vscode.ExtensionContext) {
 			return tenant.logout().then(status => {
 				if (status == LoginStatus.NotLogged) {
 					vscode.window.showInformationMessage('Logged out successfully!');
-					item.loginStatus = LoginStatus.NotLogged;
-					item.updateContext();
-					fileTreeProvider.refresh(item);
 				}
 			}).catch(err => {
 				vscode.window.showErrorMessage(`Couldn't logout: ${err}`);
@@ -128,35 +136,120 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const urlInput: string = await vscode.window.showInputBox({
-			title: "URL",
-			placeHolder: "Insert the tenant URL (with port)",
+		const path: string = await vscode.window.showInputBox({
+			title: "Path",
+			placeHolder: "Insert the tenant Path",
 			ignoreFocusOut: true
 		});
-		if (urlInput == '' || urlInput == null) return;
-
-		let uri = vscode.Uri.parse(urlInput);
-		uri = vscode.Uri.from({
-			scheme: uri.scheme || 'http',
-			authority: uri.authority,
-			path: uri.path
+		if (!path) return;
+		const port: string = await vscode.window.showInputBox({
+			title: "Port",
+			placeHolder: "Insert the tenant port",
+			ignoreFocusOut: true
 		});
+		if (!port) return;
 
-		const tenant = new SapTenant(nameInput, uri.toString(), context.secrets);
+		const isHttps = await vscode.window.showQuickPick([
+			{ label: "HTTP", description: "HTTP", value: false },
+			{ label: "HTTPS", description: "HTTPS", value: true }
+		], {
+			canPickMany: false,
+			title: "HTTP/HTTPS"
+		});
+		if (isHttps == null) return;
+
+		let urlString = (isHttps ? 'https://' : 'http://') + path + ':' + port;
+		let url = new URL(urlString);
+
+		const tenant = new SapTenant(nameInput, url, context.secrets);
 		tenants.set(nameInput, tenant);
 
 		await saveTenants();
 
 		fileTreeProvider.refresh();
+		changelistTreeProvider.refresh();
 	}));
 
-	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.getFilesInChangelists', async (item: SapFileTreeEntry) => {
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.editTenantURL', async (item: SapFileTreeEntry) => {
 		if (item == null || !(item instanceof SapTenantTreeItem)) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenant;
+
+		const path: string = await vscode.window.showInputBox({
+			title: "Path",
+			placeHolder: "Insert the tenant Path",
+			ignoreFocusOut: true,
+			value: tenant.baseUrl.hostname
+		});
+		if (!path) return;
+		const port: string = await vscode.window.showInputBox({
+			title: "Port",
+			placeHolder: "Insert the tenant port",
+			ignoreFocusOut: true,
+			value: tenant.baseUrl.port
+		});
+		if (!port) return;
+
+		const isHttps = await vscode.window.showQuickPick([
+			{ label: "HTTP", description: "HTTP", value: false },
+			{ label: "HTTPS", description: "HTTPS", value: true }
+		], {
+			canPickMany: false,
+			title: "HTTP/HTTPS"
+		});
+		if (isHttps == null) return;
+
+		let urlString = (isHttps ? 'https://' : 'http://') + path + ':' + port;
+		let url = new URL(urlString);
+
+		tenant.baseUrl = url;
+		tenant.setUnchecked();
+
+		await saveTenants();
+		fileTreeProvider.refresh();
+		changelistTreeProvider.refresh();
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.deleteTenant', async (item: SapFileTreeEntry) => {
+		if (item == null || !(item instanceof SapTenantTreeItem)) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const confirm = await vscode.window.showInformationMessage(`Do you want to delete '${item.tenant.name}' Tenant?`, 'Yes', 'No');
+		if (confirm != 'Yes') return;
+
+		tenants.delete(item.tenant.name);
+		await saveTenants();
+		fileTreeProvider.refresh();
+		changelistTreeProvider.refresh();
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.refresh', (item: SapFileTreeEntry) => {
+		if (item == null) {
+			tenants.forEach(tenant => {
+				tenant.loginStatus = LoginStatus.Unchecked;
+			});
+			fileTreeProvider.refresh();
+		} else if (item instanceof SapTenantTreeItem) {
+			const tenant = item.tenant;
+			tenant.loginStatus = LoginStatus.Unchecked;
+			fileTreeProvider.refresh(item);
+		} else {
+			fileTreeProvider.refresh(item);
+		}
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.getFilesInChangelists', async (item: SapFileTreeEntry) => {
+		if (item == null || !(item instanceof SapTenantTreeItem)) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = item.tenant;
 		if (tenant.loginStatus == LoginStatus.NeedPasswordChange) {
 			vscode.window.showInformationMessage(`Need password change first.`)
 			return;
@@ -184,26 +277,12 @@ export function activate(context: vscode.ExtensionContext) {
 		changelists.forEach(changelist => {
 			changelist.entries.forEach(entry => {
 				if (files.indexOf(entry.path) == -1)
-				files.push(entry.path);
+					files.push(entry.path);
 			});
 		});
 
 		const filesContent = files.sort().map(u => `- ${u}`).join('\n');
 		vscode.workspace.openTextDocument({ content: `Files found in the changelists ${changeIds.join(', ')}:\n${filesContent}` });
-	}));
-
-	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.deleteTenant', async (item: SapFileTreeEntry) => {
-		if (item == null || !(item instanceof SapTenantTreeItem)) {
-			vscode.window.showErrorMessage(`Invalid command call.`)
-			return;
-		}
-
-		const confirm = await vscode.window.showInformationMessage(`Do you want to delete '${item.tenantName}' Tenant?`, 'Yes', 'No');
-		if (confirm != 'Yes') return;
-
-		tenants.delete(item.tenantName);
-		await saveTenants();
-		fileTreeProvider.refresh();
 	}));
 
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.newPackage', async (item: SapFileTreeEntry) => {
@@ -212,7 +291,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -246,7 +325,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -281,19 +360,18 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		let tenantName: string = null;
+		let tenant: SapTenant = null;
 		for (const i of items) {
-			if (tenantName == null) {
-				tenantName = i.path.authority;
+			if (tenant == null) {
+				tenant = (i as SapFileTreeItem).tenantItem.tenant;
 				continue;
 			}
-			if (tenantName != i.path.authority) {
+			if (tenant != (i as SapFileTreeItem).tenantItem.tenant) {
 				vscode.window.showErrorMessage(`All files must originate from same tenant.`);
 				return;
 			}
 		}
 
-		const tenant = tenants.get(tenantName);
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`);
 			return;
@@ -310,7 +388,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`);
 			return;
@@ -330,9 +408,9 @@ export function activate(context: vscode.ExtensionContext) {
 
 				progress.report({
 					message: `(${done + 1} of ${copiedFiles.length})`,
-					increment: (done / copiedFiles.length) * 100.0
+					increment: (100.0 / copiedFiles.length)
 				});
-				
+
 				await tenant.newFile(newFileUri);
 
 				const contents = await fileProvider.readFile(fileUri);
@@ -360,7 +438,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const confirm = await vscode.window.showInformationMessage(`Do you want to activate '${item.path.path}' file?`, 'Yes', 'No');
 		if (confirm != 'Yes') return;
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -378,6 +456,77 @@ export function activate(context: vscode.ExtensionContext) {
 		});
 	}));
 
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.blameVersion', async (item: SapFileTreeEntry) => {
+		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = item.tenantItem.tenant;
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+
+		const versions = await vscode.window.withProgress({
+			title: `Getting '${item.path.path}' versions...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			return tenant.getFileVersions(item.path);
+		});
+
+		type VersionPickItem = vscode.QuickPickItem & FileVersion;
+		const versionItems: VersionPickItem[] = versions.map(v => ({
+			...v,
+			label: `${String(v.version).padEnd(16, ' ')} - ${String(v.activatedBy).padEnd(16, ' ')} - ${formatDate(v.activatedAt)}`
+		}));
+
+		const fromVersion = await vscode.window.showQuickPick(versionItems, {
+			ignoreFocusOut: true,
+			title: 'Select version to compare from'
+		});
+		if (fromVersion == null) return;
+		versionItems.splice(versionItems.indexOf(fromVersion), 1);
+		const toVersion = await vscode.window.showQuickPick(versionItems, {
+			title: 'Select version to compare to'
+		});
+		if (toVersion == null) return;
+
+		const searchTerm: string = await vscode.window.showInputBox({
+			title: "Search term",
+			placeHolder: "Insert code found in a particular version to blame",
+			ignoreFocusOut: true
+		});
+		if (searchTerm == '' || searchTerm == null) return;
+
+		let fromIdx = versions.findIndex(v => v.version == fromVersion.version);
+		let toIdx = versions.findIndex(v => v.version == toVersion.version);
+		const versionsToCheck = Math.abs(toIdx - fromIdx);
+
+		const checkSteps = Math.ceil(Math.log2(versionsToCheck) + 1);
+		vscode.window.withProgress({
+			title: `Checking '${item.path.path}' versions...`,
+			location: vscode.ProgressLocation.Notification
+		}, async () => {
+			for (let i = 0; i < checkSteps; i++) { 
+				let middle = Math.floor((fromIdx + toIdx) / 2);
+				const middleUrl = item.path.with({
+					query: `version=${versions[middle].version}`
+				});
+				const middleContent = await fileProvider.readFile(middleUrl);
+				const middleText = new TextDecoder('utf-8').decode(middleContent);
+				if (middleText.includes(searchTerm)) {
+					toIdx = middle;
+				} else {
+					fromIdx = middle;
+				}
+			}
+			const ver0 = versions[fromIdx];
+			const ver1 = versions[toIdx];
+			vscode.window.showInformationMessage(`Search term found between versions ${ver0.version} and ${ver1.version}`);
+		});
+	}));
+
 	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.revertFile', async (item: SapFileTreeEntry) => {
 		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
@@ -387,7 +536,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const confirm = await vscode.window.showInformationMessage(`Do you want to revert '${item.path.path}' file?`, 'Yes', 'No');
 		if (confirm != 'Yes') return;
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -412,7 +561,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -441,7 +590,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -487,7 +636,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -519,12 +668,12 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
 		}
-		
+
 		type TenantItem = vscode.QuickPickItem & { tenant: SapTenant };
 		const otherTenants = [...tenants.keys()].filter(t => t != item.path.authority);
 
@@ -563,7 +712,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -582,7 +731,7 @@ export function activate(context: vscode.ExtensionContext) {
 			title: 'Select tenant to compare from'
 		});
 		if (leftTenant == null) return;
-		
+
 		const fileQuery: string = await vscode.window.showInputBox({
 			title: "Changelists",
 			placeHolder: "Insert the paths of the files, separated by comma (,)",
@@ -603,18 +752,29 @@ export function activate(context: vscode.ExtensionContext) {
 			for (const fileUri of fileUris) {
 				progress.report({
 					message: `(${done + 1} of ${fileUris.length})`,
-					increment: (done / fileUris.length) * 100.0
+					increment: (100.0 / fileUris.length)
 				});
 
 				const leftPath = fileUri.with({ authority: leftTenant.tenant.name });
-
-				const leftContent = await fileProvider.readFile(leftPath);
-				const rightContent = await fileProvider.readFile(fileUri);
-
-				const areEqual = compareArray(leftContent, rightContent);
-
-				if (!areEqual) {
-					differentFiles.push(fileUri.path);
+				
+				try {
+					let leftContent = new Uint8Array();
+					let rightContent = new Uint8Array();
+	
+					try { 
+						leftContent = await fileProvider.readFile(leftPath);
+					} catch (e) {}
+					try { 
+						rightContent = await fileProvider.readFile(fileUri);
+					} catch (e) {}
+	
+					const areEqual = compareArray(leftContent, rightContent);
+	
+					if (!areEqual) {
+						differentFiles.push(fileUri.path);
+					}
+				} catch (e) {
+					console.error(e);
 				}
 
 				done += 1;
@@ -629,13 +789,13 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	}));
 
-	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.checkoutVersion', async (item: SapFileTreeEntry) => { 
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.checkoutVersion', async (item: SapFileTreeEntry) => {
 		if (item == null || item instanceof SapTenantTreeItem || item instanceof SapFolderTreeItem) {
 			vscode.window.showErrorMessage(`Invalid command call.`)
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -685,7 +845,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const confirm = await vscode.window.showInformationMessage(`Do you want to activate all in '${item.path.path}' package?`, 'Yes', 'No');
 		if (confirm != 'Yes') return;
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -707,7 +867,7 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
-		const tenant = tenants.get(item.path.authority);
+		const tenant = item.tenantItem.tenant;
 		if (tenant.loginStatus != LoginStatus.LoggedIn) {
 			vscode.window.showErrorMessage(`Must login to tenant.`)
 			return;
@@ -725,7 +885,7 @@ export function activate(context: vscode.ExtensionContext) {
 			);
 			return inactiveFiles;
 		});
-		
+
 		if (files.length == 0) {
 			vscode.window.showInformationMessage(`No inactive files found under '${item.path.path}'`);
 		} else {
@@ -734,19 +894,114 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	}));
 
-	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.refresh', (item: SapFileTreeEntry) => {
+	// context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.explorer.openQuery', async (item: SapFileTreeEntry) => {
+	// 	if (item == null || !(item instanceof SapTenantTreeItem)) {
+	// 		vscode.window.showErrorMessage(`Invalid command call.`)
+	// 		return;
+	// 	}
+	// 	vscode.workspace.openTextDocument({ 
+
+	// 	});
+	// }));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.changelist.refresh', (item: SapChangelistTreeEntry) => {
 		if (item == null) {
 			tenants.forEach(tenant => {
 				tenant.loginStatus = LoginStatus.Unchecked;
 			});
-			fileTreeProvider.refresh();
+			changelistTreeProvider.refresh();
 		} else if (item instanceof SapTenantTreeItem) {
-			const tenant = tenants.get(item.tenantName);
+			const tenant = item.tenant;
 			tenant.loginStatus = LoginStatus.Unchecked;
-			fileTreeProvider.refresh(item);
+			changelistTreeProvider.refresh(item);
 		} else {
-			fileTreeProvider.refresh(item);
+			changelistTreeProvider.refresh(item);
 		}
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.changelist.approveChangelist', async (item: SapChangelistTreeEntry) => {
+		if (item == null || !(item instanceof SapChangelistTreeItem)) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = item.tenantItem.tenant;
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+		const changelist = await tenant.getChangelistInfo(item.changeId);
+		const toApprove = changelist.contributors.filter(c => c.status == 1);
+		if (toApprove.length == 0) {
+			vscode.window.showErrorMessage(`Changelist already approved.`);
+			changelistTreeProvider.refresh();
+			return;
+		}
+
+		type UserItem = vscode.QuickPickItem & { user: string };
+		const userItems: UserItem[] = toApprove.map(c => ({
+			user: c.user,
+			label: c.user
+		}));
+
+		const user = await vscode.window.showQuickPick(userItems, {
+			ignoreFocusOut: true,
+			title: 'Select user to approve this changelist'
+		});
+		if (user == null) return;
+
+		const comment: string = await vscode.window.showInputBox({
+			title: "Comment",
+			placeHolder: "Insert the comment",
+			ignoreFocusOut: true
+		});
+
+		const res = await tenant.approveChangelist(item.changeId, user.user, comment);
+		if (res === true) {
+			changelistTreeProvider.refresh();
+			return;
+		}
+		vscode.window.showErrorMessage(`Couldn't approve the changelist.`);
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.changelist.releaseChangelist', async (item: SapChangelistTreeEntry) => {
+		if (item == null || !(item instanceof SapChangelistTreeItem)) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+
+		const tenant = item.tenantItem.tenant;
+		if (tenant.loginStatus != LoginStatus.LoggedIn) {
+			vscode.window.showErrorMessage(`Must login to tenant.`)
+			return;
+		}
+		const changelist = await tenant.getChangelistInfo(item.changeId);
+		const toApprove = changelist.contributors.filter(c => c.status == 1);
+		if (toApprove.length != 0) {
+			vscode.window.showErrorMessage(`Changelist needs to be approved first.`);
+			changelistTreeProvider.refresh();
+			return;
+		}
+		if (changelist.status == 2) {
+			vscode.window.showErrorMessage(`Changelist already released.`);
+			changelistTreeProvider.refresh();
+			return;
+		}
+
+		const res = await tenant.releaseChangelist(item.changeId);
+		if (res === true) {
+			changelistTreeProvider.refresh();
+			return;
+		}
+		vscode.window.showErrorMessage(`Couldn't release the changelist.`);
+	}));
+
+	context.subscriptions.push(vscode.commands.registerCommand('sapHanaStudio.changelist.copyChangelistString', async (item: SapChangelistTreeEntry) => {
+		if (item == null || !(item instanceof SapChangelistTreeItem)) {
+			vscode.window.showErrorMessage(`Invalid command call.`)
+			return;
+		}
+		await vscode.env.clipboard.writeText(`${item.changeId} ${item.description}`);
 	}));
 
 	vscode.workspace.onDidSaveTextDocument((document: vscode.TextDocument) => {

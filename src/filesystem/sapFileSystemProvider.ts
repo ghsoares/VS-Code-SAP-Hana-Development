@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { LoggedOutError, SapTenant } from './sapTenant';
+import { LoggedOutError, SapTenant } from '../tenant/sapTenant';
 import * as axios from 'axios';
-import { getHeaderParameter } from './util';
+import { getHeaderParameter } from '../util';
 
 export class SapFile implements vscode.FileStat {
 	type: vscode.FileType;

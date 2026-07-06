@@ -1,9 +1,10 @@
 import axios from "axios";
 import * as vscode from 'vscode';
 import path from 'path';
-import { getCommonParent, getHeaderParameter } from "./util";
+import { dropTLSRejectUnauthorized, getCommonParent, getHeaderParameter, raiseTLSRejectUnauthorized } from "../util";
+import { EventEmitter } from "stream";
 
-export enum LoginStatus { 
+export enum LoginStatus {
 	Unchecked,
 	NotLogged,
 	LoggedIn,
@@ -14,25 +15,24 @@ export enum LoginStatus {
 export type Changelist = {
 	changeId: string,
 	description: string,
+	contributors: ChangelistContributor[],
+	entries: ChagelistFile[],
 	status: number,
 	createdOn: Date,
 	createdBy: string
 };
 
-export type ChagelistInfoFile = {
+export type ChangelistContributor = {
+	user: string,
+	status: number
+};
+
+export type ChagelistFile = {
 	path: string,
 	isDeletion: boolean,
 	activatedBy: string,
 	activatedAt: Date,
 	deliveryUnit: string
-};
-
-export type ChangelistInfo = {
-	changeId: string,
-	createdAt: Date,
-	createdBy: String,
-	description: string,
-	entries: ChagelistInfoFile[]
 };
 
 export type ChangedFileMeta = {
@@ -57,12 +57,16 @@ export class LoggedOutError extends Error { };
 export class SapTenant {
 	public loginStatus: LoginStatus = LoginStatus.Unchecked;
 	public currentUser: string = '';
+	public events: EventEmitter = new EventEmitter();
+	public client: axios.AxiosInstance;
 
 	constructor(
 		public readonly name: string,
-		public readonly baseUrl: string,
+		public baseUrl: URL,
 		public readonly store: vscode.SecretStorage
-	) { }
+	) {
+		this.client = axios.create({});
+	}
 
 	public getCookies(): Thenable<string[]> {
 		return this.store.get(`sapHanaStudio.tenant_${this.name}`)
@@ -80,26 +84,35 @@ export class SapTenant {
 		return this.store.delete(`sapHanaStudio.tenant_${this.name}`);
 	}
 
+	public setLoginStatus(newStatus: LoginStatus): void {
+		if (this.loginStatus != newStatus) {
+			this.loginStatus = newStatus;
+			this.events.emit('loginStatusChanged');
+		}
+	}
+
 	public async checkLogin(): Promise<LoginStatus> {
 		const headers = {
 			'Cookie': (await this.getCookies()).join('; ')
 		};
 
-		return axios({
+		raiseTLSRejectUnauthorized();
+		return this.client({
 			method: 'GET',
 			url: new URL('/sap/hana/xs/formLogin/checkSession.xsjs', this.baseUrl).href,
 			headers: headers
 		}).then(async (response) => {
+			dropTLSRejectUnauthorized();
 			if (response.status === 200) {
 				if (response.data.login) {
-					this.loginStatus = LoginStatus.LoggedIn;
 					this.currentUser = response.data.username;
+					this.setLoginStatus(LoginStatus.LoggedIn);
 				} else if (response.data.pwdChange) {
 					await this.clearCookies();
-					this.loginStatus = LoginStatus.NeedPasswordChange;
+					this.setLoginStatus(LoginStatus.NeedPasswordChange);
 				} else {
 					await this.clearCookies();
-					this.loginStatus = LoginStatus.NotLogged;
+					this.setLoginStatus(LoginStatus.NotLogged);
 				}
 				return this.loginStatus;
 			} else {
@@ -107,9 +120,15 @@ export class SapTenant {
 				throw loginErr;
 			}
 		}).catch(err => {
+			dropTLSRejectUnauthorized();
 			if (err instanceof axios.AxiosError) {
-				if ([404, 503].indexOf(err.response.status) != -1) {
-					this.loginStatus = LoginStatus.Unavailable;
+				if (err.response) {
+					if ([404, 503].indexOf(err.response.status) != -1) {
+						this.setLoginStatus(LoginStatus.Unavailable);
+						return this.loginStatus;
+					}
+				} else {
+					this.setLoginStatus(LoginStatus.Unavailable);
 					return this.loginStatus;
 				}
 			}
@@ -117,16 +136,25 @@ export class SapTenant {
 		});
 	}
 
+	public async setUnchecked(): Promise<void> {
+		this.currentUser = '';
+		this.setLoginStatus(LoginStatus.Unchecked);
+	}
+
 	public async getCSRFToken(fromLogin: boolean = false): Promise<string> {
 		const headers = {
 			'X-CSRF-Token': 'Fetch',
 			'Cookie': (await this.getCookies()).join('; ')
 		};
-
-		const response = await axios({
+		
+		raiseTLSRejectUnauthorized();
+		const response = await this.client({
 			method: 'GET',
 			url: new URL(fromLogin ? '/sap/hana/xs/formLogin/token.xsjs' : '/sap/hana/ide/common/remote/server/csrf.xsjs', this.baseUrl).href,
 			headers: headers
+		}).catch(err => {
+			dropTLSRejectUnauthorized();
+			throw err;
 		});
 
 		if (response.status === 200) {
@@ -144,7 +172,8 @@ export class SapTenant {
 			'X-CSRF-Token': csrfToken
 		};
 		
-		return axios({
+		raiseTLSRejectUnauthorized();
+		return this.client({
 			method: 'POST',
 			url: new URL('/sap/hana/xs/formLogin/login.xscfunc', this.baseUrl).href,
 			headers: headers,
@@ -153,20 +182,22 @@ export class SapTenant {
 				'xs-password': password
 			}
 		}).then(async (response) => {
+			dropTLSRejectUnauthorized();
 			if (response.status === 200) {
 				await this.setCookies(response.headers['set-cookie']);
-				this.loginStatus = LoginStatus.LoggedIn;
 				this.currentUser = username;
+				this.setLoginStatus(LoginStatus.LoggedIn);
 				return this.loginStatus;
 			} else {
 				const loginErr = `Error when checking login status (code ${response.status}): ${response.statusText}`;
 				throw loginErr;
 			}
 		}).catch(async (err) => {
+			dropTLSRejectUnauthorized();
 			if (err instanceof axios.AxiosError) {
 				if ([404, 503].indexOf(err.response.status) != -1) {
 					await this.clearCookies();
-					this.loginStatus = LoginStatus.Unavailable;
+					this.setLoginStatus(LoginStatus.Unavailable);
 					return this.loginStatus;
 				}
 			}
@@ -174,7 +205,7 @@ export class SapTenant {
 		});
 	}
 
-	public async logout(): Promise<LoginStatus> { 
+	public async logout(): Promise<LoginStatus> {
 		const csrfToken = await this.getCSRFToken();
 
 		const headers = {
@@ -182,16 +213,20 @@ export class SapTenant {
 			'Cookie': (await this.getCookies()).join('; ')
 		};
 
-		const response = await axios({
+		raiseTLSRejectUnauthorized();
+		const response = await this.client({
 			method: 'POST',
 			url: new URL('/sap/hana/ide/common/plugin/init/server/logout.xscfunc', this.baseUrl).href,
 			headers: headers
+		}).catch(err => {
+			dropTLSRejectUnauthorized();
+			throw err;
 		});
 
 		if (response.status === 200) {
 			await this.clearCookies();
-			this.loginStatus = LoginStatus.NotLogged;
 			this.currentUser = '';
+			this.setLoginStatus(LoginStatus.NotLogged);
 		} else {
 			throw new Error(`Error when logging out (code ${response.status}): ${response.statusText}`);
 		}
@@ -207,13 +242,18 @@ export class SapTenant {
 			config.headers['X-CSRF-Token'] = await this.getCSRFToken();
 		}
 
-		config.baseURL = this.baseUrl;
-
-		const response = await axios(config);
+		config.baseURL = this.baseUrl.toString();
+		
+		raiseTLSRejectUnauthorized();
+		const response = await this.client(config)
+			.catch(err => {
+				dropTLSRejectUnauthorized();
+				throw err;
+			});
 		const loggedOut = getHeaderParameter(response.headers, 'x-sap-login-page', null);
 
 		if (loggedOut) {
-			this.loginStatus = LoginStatus.NotLogged;
+			this.setLoginStatus(LoginStatus.NotLogged);
 			throw new LoggedOutError();
 		}
 
@@ -221,6 +261,67 @@ export class SapTenant {
 	}
 
 	public async getChangelists(
+		filters: {
+			currentUser?: boolean,
+			users?: string[],
+			status?: number,
+			changeId?: string
+		} = {}
+	): Promise<Changelist[]> {
+		filters = {
+			currentUser: true,
+			status: 1,
+			...filters
+		};
+
+		const queryFilters = {};
+		if (filters.currentUser) {
+			queryFilters['contributor'] = [this.currentUser];
+		}
+		if (filters.users) {
+			queryFilters['contributor'] = filters.users;
+		}
+		if (filters.status) {
+			queryFilters['changeStatus'] = String(filters.status);
+		}
+		if (filters.changeId) {
+			queryFilters['changeID'] = filters.changeId;
+		}
+		const queryFiltersString = JSON.stringify(queryFilters);
+
+		const listResponse = await this.request({
+			method: 'GET',
+			url: `sap/hana/xs/lm/core/ChangeMgmt.xsjs?action=getChanges&filter=${queryFiltersString}&limit=200&_=1751650452134`
+		}).catch(err => {
+			throw err;
+		});
+
+		return (listResponse.data as any[]).map(changelist => {
+			const contributors = (changelist['contributors'] || []).map(c => ({
+				user: c["user"],
+				status: parseInt(c["status"], 10),
+			}));
+			return {
+				changeId: changelist['changeID'],
+				description: changelist['description'],
+				status: Number(changelist['status']),
+				createdOn: new Date(changelist['createdOn']),
+				createdBy: changelist['createdBy'],
+				entries: [],
+				contributors,
+			};
+		}).sort((a, b) => {
+			let as: any = String(a.changeId); let ab: any = String(b.changeId);
+			if (as.length != ab.length) {
+				as = as.length;
+				ab = ab.length;
+			}
+
+			return as > ab ? -1 : (as < ab ? 1 : 0);
+		});
+	}
+
+	public async getChangelists2(
 		filters: {
 			currentUser?: boolean,
 			user?: string,
@@ -232,7 +333,7 @@ export class SapTenant {
 			status: 1,
 			...filters
 		};
-	
+
 		const sapBackPack = {};
 		if (filters.currentUser) {
 			sapBackPack['User'] = this.currentUser;
@@ -243,7 +344,7 @@ export class SapTenant {
 		if (filters.status) {
 			sapBackPack['Status'] = filters.status;
 		}
-	
+
 		const listResponse = await this.request({
 			headers: {
 				'Sapbackpack': JSON.stringify(sapBackPack)
@@ -253,17 +354,33 @@ export class SapTenant {
 		}).catch(err => {
 			throw err;
 		});
-	
+
 		return (listResponse.data as any[]).map(changelist => ({
 			changeId: changelist['changeID'],
 			description: changelist['description'],
 			status: changelist['status'],
 			createdOn: new Date(changelist['createdOn']),
-			createdBy: changelist['createdBy']
-		}));
+			createdBy: changelist['createdBy'],
+			entries: [],
+			contributors: []
+		})).sort((a, b) => {
+			let as: any = String(a.changeId); let ab: any = String(b.changeId);
+			if (as.length != ab.length) {
+				as = as.length;
+				ab = ab.length;
+			}
+
+			return as > ab ? -1 : (as < ab ? 1 : 0);
+		});
 	}
 
-	public async getChangelistInfo(id: string): Promise<ChangelistInfo> {
+	public async getChangelistInfo(id: string): Promise<Changelist> {
+		const changelists = await this.getChangelists({ status: null, currentUser: false, changeId: id });
+		if (changelists.length == 0) {
+			throw "Changelist Not Found";
+		}
+		const changelist = changelists[0];
+
 		const infoResponse = await this.request({
 			method: 'GET',
 			url: `/sap/hana/xs/lm/core/ChangeMgmt.xsjs?action=readObjects&changeId=${encodeURIComponent(id)}`
@@ -273,19 +390,13 @@ export class SapTenant {
 
 		const info = infoResponse.data as any;
 
-		const changelist: ChangelistInfo = {
-			changeId: info['changeID'],
-			createdAt: new Date(info['createdAt']),
-			createdBy: info['createdBy'],
-			description: info['description'],
-			entries: (info['entries'] as any[]).map(entry => ({
-				path: entry['package'].replaceAll('.', '/') + '/' + entry['name'] + '.' + entry['suffix'],
-				activatedBy: entry['activated_by'],
-				activatedAt: new Date(entry['activated_at']),
-				isDeletion: entry['is_deletion'] != 'O',
-				deliveryUnit: entry['delivery_unit']
-			}))
-		};
+		changelist.entries = (info['entries'] || []).map(entry => ({
+			path: entry['package'].replaceAll('.', '/') + '/' + entry['name'] + '.' + entry['suffix'],
+			activatedBy: entry['activated_by'],
+			activatedAt: new Date(entry['activated_at']),
+			isDeletion: entry['is_deletion'] != 'O',
+			deliveryUnit: entry['delivery_unit']
+		}));
 
 		return changelist;
 	}
@@ -293,22 +404,23 @@ export class SapTenant {
 	public queryChangelist(changelists: Changelist[]): Promise<Changelist> {
 		changelists.sort((a, b) => b.changeId.localeCompare(a.changeId));
 		type ChangelistItem = vscode.QuickPickItem & { changelist: Changelist };
-	
+
 		const toOptions = (list: Changelist[]): ChangelistItem[] => {
 			return list.map(c => ({
 				changelist: c,
 				label: c.changeId == null ? c.description : `${c.changeId} - ${c.description}`
 			}));
 		};
-	
+
 		const changelistPick = vscode.window.createQuickPick<ChangelistItem>();
 		changelistPick.title = 'Changelist';
 		changelistPick.placeholder = 'Select a target changelist or provide the description to create one';
 		changelistPick.items = toOptions(changelists);
-	
+		changelistPick.ignoreFocusOut = true;
+
 		return new Promise((resolve, reject) => {
 			let resolved = false;
-	
+
 			changelistPick.onDidAccept(async () => {
 				const changelistItem = changelistPick.activeItems[0];
 				let isNewChangelist = changelistItem.changelist.changeId == null;
@@ -327,10 +439,12 @@ export class SapTenant {
 						description: changelistItem.changelist.description,
 						createdBy: this.currentUser,
 						createdOn: new Date(),
+						contributors: [{user: this.currentUser, status: 1}],
+						entries: [],
 						status: 1
 					};
 				}
-	
+
 				resolve(changelistItem.changelist);
 				resolved = true;
 				changelistPick.hide();
@@ -343,7 +457,9 @@ export class SapTenant {
 						description: changelistPick.value,
 						status: null,
 						createdBy: null,
-						createdOn: null
+						createdOn: null,
+						entries: [],
+						contributors: []
 					}, ...changelists];
 				}
 				changelistPick.items = toOptions(newChangelists);
@@ -354,6 +470,40 @@ export class SapTenant {
 			});
 			changelistPick.show();
 		});
+	}
+
+	public async approveChangelist(changelistId: string, user: string, comment: string): Promise<true | any> {
+		const approveData = {
+			"action": "approveContribution",
+			"changeID": changelistId,
+			"userName": user,
+			"comment": comment
+		};
+		const response = await this.request({
+			method: 'POST',
+			url: `/sap/hana/xs/lm/core/ChangeMgmt.xsjs`,
+			data: approveData
+		}).then(_ => true).catch(err => err);
+		if (response === true) {
+			return true;
+		}
+		return response;
+	}
+
+	public async releaseChangelist(changelistId: string): Promise<true | any> {
+		const approveData = {
+			"action": "releaseChange",
+			"changeID": changelistId
+		};
+		const response = await this.request({
+			method: 'POST',
+			url: `/sap/hana/xs/lm/core/ChangeMgmt.xsjs`,
+			data: approveData
+		}).then(_ => true).catch(err => err);
+		if (response === true) {
+			return true;
+		}
+		return response;
 	}
 
 	public async getFileVersions(uri: vscode.Uri): Promise<FileVersion[]> {
@@ -452,11 +602,11 @@ export class SapTenant {
 		}).catch(err => {
 			throw err;
 		});
-	
+
 		const unassigned: any[] = filesMeta.data['Unassigned'];
 		const assigned: any[] = filesMeta.data['AssignedContributor'];
 		const assignedNotContributor: any[] = filesMeta.data['AssignedNotContributor'];
-	
+
 		return {
 			unassigned: unassigned.map(f => f['Path']),
 			assigned: assigned.map(f => ({ path: f['Path'], changeId: f['ChangeId'] })),
@@ -470,14 +620,14 @@ export class SapTenant {
 		let activateFiles: [string, string][] = [];
 		if (isChangeTracking) {
 			let { unassigned, assigned, assignedNotContributor } = await this.checkChangedFiles(uris, fromPackage);
-	
+
 			if (unassigned.length > 0) {
 				const unsasignedContent = unassigned.map(u => `- ${u}`).join('\n');
 				vscode.workspace.openTextDocument({ content: `Choose an changelist to add the following files:\n${unsasignedContent}` });
-		
-				const changelistOptions = await this.getChangelists();
+
+				const changelistOptions = await this.getChangelists2();
 				const changelist = await this.queryChangelist(changelistOptions);
-		
+
 				if (changelist != null) {
 					assigned = assigned.concat(unassigned.map(u => ({
 						path: u,
@@ -495,7 +645,7 @@ export class SapTenant {
 		} else {
 			activateFiles = uris.map(u => [u.path, undefined]);
 		}
-	
+
 		if (activateFiles.length == 1) {
 			let sapBackPack = {
 				'Name': path.basename(activateFiles[0][0]),
@@ -515,7 +665,7 @@ export class SapTenant {
 			let sapBackPack = {
 				'MassTransfer': true,
 				'Activate': true,
-				'ChangeIdList': activateFiles.map(f => ({'Path': f[0], 'ChangeId': f[1]}))
+				'ChangeIdList': activateFiles.map(f => ({ 'Path': f[0], 'ChangeId': f[1] }))
 			};
 			const rootPath = getCommonParent(activateFiles.map(a => path.dirname(a[0])));
 			const activateResponse = await this.request({

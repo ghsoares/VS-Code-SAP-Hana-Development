@@ -34,7 +34,17 @@
                 "icon": "$(close)"
             },
             {
-                "command": "sapHanaStudio.getFilesInChangelists",
+                "command": "sapHanaStudio.editTenantURL",
+                "title": "Edit Tenant URL",
+                "icon": "$(edit)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.refresh",
+                "title": "Refresh",
+                "icon": "$(refresh)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.getFilesInChangelists",
                 "title": "Get Files in Changelists",
                 "icon": "$(search)"
             },
@@ -56,6 +66,11 @@
             {
                 "command": "sapHanaStudio.explorer.activateFile",
                 "title": "Activate File",
+                "icon": "$(git-commit)"
+            },
+            {
+                "command": "sapHanaStudio.explorer.blameVersion",
+                "title": "Blame Version",
                 "icon": "$(git-commit)"
             },
             {
@@ -119,9 +134,24 @@
                 "icon": "$(search)"
             },
             {
-                "command": "sapHanaStudio.explorer.refresh",
+                "command": "sapHanaStudio.changelist.refresh",
                 "title": "Refresh",
                 "icon": "$(refresh)"
+            },
+            {
+                "command": "sapHanaStudio.changelist.approveChangelist",
+                "title": "Approve Changelist",
+                "icon": "$(git-commit)"
+            },
+            {
+                "command": "sapHanaStudio.changelist.releaseChangelist",
+                "title": "Release Changelist",
+                "icon": "$(git-commit)"
+            },
+            {
+                "command": "sapHanaStudio.changelist.copyChangelistString",
+                "title": "Copy Changelist Text",
+                "icon": "$(copy)"
             }
         ],
         "viewsContainers": {
@@ -160,11 +190,15 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.editTenantURL",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.deleteTenant",
                     "when": "false"
                 },
                 {
-                    "command": "sapHanaStudio.getFilesInChangelists",
+                    "command": "sapHanaStudio.explorer.getFilesInChangelists",
                     "when": "false"
                 },
                 {
@@ -181,6 +215,10 @@
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.blameVersion",
                     "when": "false"
                 },
                 {
@@ -234,49 +272,75 @@
                 {
                     "command": "sapHanaStudio.explorer.refresh",
                     "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.refresh",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.approveChangelist",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.releaseChangelist",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.copyChangelistString",
+                    "when": "false"
                 }
             ],
             "view/title": [
                 {
                     "command": "sapHanaStudio.addTenant",
-                    "when": "view == sapHanaStudioExplorer",
+                    "when": "view == sapHanaStudioExplorer || view == sapHanaStudioChangelists",
                     "group": "navigation"
                 }
             ],
             "view/item/context": [
                 {
                     "command": "sapHanaStudio.login",
-                    "when": "view == sapHanaStudioExplorer && viewItem == tenantOff",
+                    "when": "viewItem == tenantOff",
                     "group": "tenant@1"
                 },
                 {
                     "command": "sapHanaStudio.logout",
-                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "when": "viewItem == tenant",
                     "group": "tenant@1"
                 },
                 {
-                    "command": "sapHanaStudio.deleteTenant",
-                    "when": "view == sapHanaStudioExplorer && (viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)",
+                    "command": "sapHanaStudio.editTenantURL",
+                    "when": "(viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)",
                     "group": "tenant@2"
                 },
                 {
-                    "command": "sapHanaStudio.getFilesInChangelists",
-                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "(viewItem == tenantOff || viewItem == tenant || viewItem == tenantInvalid)",
                     "group": "tenant@3"
                 },
                 {
                     "command": "sapHanaStudio.explorer.refresh",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenant",
-                    "group": "tenant@3"
+                    "group": "tenant@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.getFilesInChangelists",
+                    "when": "view == sapHanaStudioExplorer && viewItem == tenant",
+                    "group": "tenant@5"
                 },
                 {
                     "command": "sapHanaStudio.explorer.compareBulkFiles",
                     "when": "view == sapHanaStudioExplorer && viewItem == tenant",
-                    "group": "tenant@4"
+                    "group": "tenant@6"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
                     "when": "view == sapHanaStudioExplorer && viewItem == fileInactive",
+                    "group": "file@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.blameVersion",
+                    "when": "view == sapHanaStudioExplorer && (viewItem == file || viewItem == fileInactive)",
                     "group": "file@1"
                 },
                 {
@@ -348,21 +412,29 @@
                     "command": "sapHanaStudio.explorer.pasteFiles",
                     "when": "view == sapHanaStudioExplorer && viewItem == package && sapHanaStudio.explorer.hasFilesToPaste",
                     "group": "package@6"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.refresh",
+                    "when": "view == sapHanaStudioChangelists && viewItem == tenant",
+                    "group": "tenant@4"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.approveChangelist",
+                    "when": "view == sapHanaStudioChangelists && viewItem == changelistNotApproved",
+                    "group": "changelist@1"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.releaseChangelist",
+                    "when": "view == sapHanaStudioChangelists && viewItem == changelistApproved",
+                    "group": "changelist@2"
+                },
+                {
+                    "command": "sapHanaStudio.changelist.copyChangelistString",
+                    "when": "view == sapHanaStudioChangelists && (viewItem == changelist || viewItem == changelistApproved || viewItem == changelistNotApproved)",
+                    "group": "changelist@3"
                 }
             ]
-        },
-        "languages": [
-            {
-                "id": "javascript",
-                "extensions": [
-                    ".xsjslib",
-                    ".xsjs"
-                ],
-                "aliases": [
-                    "Sever-side Javascript"
-                ]
-            }
-        ]
+        }
     },
     "scripts": {
         "vscode:prepublish": "npm run compile",
@@ -384,6 +456,7 @@
         "typescript": "^5.4.5"
     },
     "dependencies": {
+        "@sap/hana-client": "^2.25.29",
         "@types/tough-cookie": "^4.0.5",
         "axios": "^1.6.8",
         "tough-cookie": "^4.1.4"

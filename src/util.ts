@@ -1,5 +1,17 @@
 import path from 'path';
 
+var tlsRejectUnauthorizedCount = 0;
+
+export function raiseTLSRejectUnauthorized(): void {
+	tlsRejectUnauthorizedCount++;
+	process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = tlsRejectUnauthorizedCount > 0 ? '0' : '1';
+}
+
+export function dropTLSRejectUnauthorized(): void {
+	tlsRejectUnauthorizedCount--;
+	process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = tlsRejectUnauthorizedCount > 0 ? '0' : '1';
+}
+
 export function getCommonParent(paths: string[]): string {
 	const splitPaths = paths.map(p => p.split(/\/|\\/g).map(f => f.trim()).filter(f => f != ''));
 	const maxLen = paths.reduce((prev, curr) => Math.max(prev, curr.length), 0);
