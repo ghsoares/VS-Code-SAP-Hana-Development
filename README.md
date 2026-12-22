@@ -36,25 +36,4 @@ npm run test:unit         # without VS Code, against a fake server
 
 The integration tests download VS Code. To use an installed one, set `VSCODE_TEST_EXECUTABLE` to its executable. Open this folder, and not its parent, for F5 to work.
 
-### Structure
-
-Each layer only depends on the ones above it. `core` and `hana` cannot import `vscode` (enforced by lint).
-
-| Folder | Responsibility |
-| --- | --- |
-| `src/core` | HTTP with certificate verification, cookies, paths, errors |
-| `src/hana` | `HanaConnection` (session, CSRF, login state) and the APIs built on it |
-| `src/tenants` | Configured tenants, their persistence and certificate decisions |
-| `src/fileSystem` | `sapHanaStudio://<tenant>/<path>` files for VS Code |
-| `src/views` | Tree views; their nodes are the arguments of the commands |
-| `src/ui` | Reusable prompts |
-| `src/commands` | One file per area, mapping command IDs to handlers |
-| `src/extension.ts` | Wires everything together |
-
-Import `http` and `https` without the `node:` prefix: VS Code only adds proxy and system certificate support to the unprefixed names. It also ignores custom agents, see the comments in `src/core/httpClient.ts`.
-
-### Where new features fit
-
-- **Graphical `.calculationview` editor**: a `CustomTextEditorProvider` in `src/editors`, registered in `extension.ts` and contributed in `customEditors` with the pattern `*.calculationview`. The file system already provides the XML as a text document, with saving as inactive; the editor does not need to know about HANA.
-- **SQL**: a `SqlApi` in `src/hana` using `HanaConnection.request()`, exposed as `tenant.sql` next to `repository` and `changes`, plus `src/commands/sqlCommands.ts`.
-- **Changelist management**: `ChangeApi.getDetails()` already returns the files of a changelist, which can be the children of `ChangelistNode` in `src/views/changelistTree.ts`. Editing and contributors need new methods in `ChangeApi`. The nodes have the `changelist` context value for menus.
+See [AGENTS.md](AGENTS.md) for the architecture and the rules to follow, and [ROADMAP.md](ROADMAP.md) for what is planned.
