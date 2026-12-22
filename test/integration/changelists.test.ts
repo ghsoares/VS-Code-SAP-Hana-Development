@@ -35,6 +35,7 @@ suite('Changelists', () => {
 		await tenant.connection.login('developer', 'p&ss=wörd');
 		changelistTree = new ChangelistTreeProvider(registry);
 		refreshes = 0;
+		options = undefined;
 		changelistTree.onDidChangeTreeData(() => refreshes++);
 		vscode.window.showInputBox = (inputOptions?: vscode.InputBoxOptions) => {
 			options = inputOptions;
@@ -86,22 +87,41 @@ suite('Changelists', () => {
 
 	test('sends nothing when cancelled or unchanged', async () => {
 		const [node] = await load();
-		const requests = server.requests.length;
+		const changes = () => server.requests.filter(({ method, url }) => method === 'POST' && url.includes('ChangeMgmt'));
 		for (answer of [undefined, 'Change 2']) await edit(node);
-		assert.equal(server.requests.length, requests);
+		assert.deepEqual(changes(), []);
 		assert.equal(refreshes, 0);
 	});
 
 	test('fails when the server does not confirm', async () => {
-		answer = 'New description';
 		const [node] = await load();
-		server.descriptions.clear();
+		vscode.window.showInputBox = () => {
+			server.descriptions.clear();
+			return Promise.resolve('New description');
+		};
 		await assert.rejects(edit(node), /did not confirm/);
 		assert.equal(refreshes, 0);
 	});
 
+	test('only edits open changelists of the user', async () => {
+		const [second, first] = await load();
+		answer = 'New description';
+
+		// Changed after they were listed
+		server.released.add('CH-1');
+		server.contributors.set('CH-2', { OTHER: 1 });
+		await assert.rejects(edit(first), /CH-1 is not open \(status: released\)/);
+		await assert.rejects(edit(second), /You are not a contributor of CH-2/);
+		assert.equal(options, undefined);
+		assert.equal(refreshes, 2);
+		assert.deepEqual([...server.descriptions.values()], ['Change 1', 'Change 2']);
+
+		changelistTree.setFilter(tenant, {});
+		assert.deepEqual(await contexts(), ['changelist.pending', 'changelist.released']);
+	});
+
 	test('approves and releases after a confirmation', async () => {
-		assert.deepEqual(await contexts(), ['changelist.pending', 'changelist.approved']);
+		assert.deepEqual(await contexts(), ['changelist.pending.editable', 'changelist.approved.editable']);
 		const [node] = await load();
 		await assert.rejects(run('release', node), /needs the approval of the contribution of DEVELOPER/);
 
@@ -111,11 +131,11 @@ suite('Changelists', () => {
 		answer = '';
 		confirmation = undefined;
 		await run('approve', node);
-		assert.deepEqual(await contexts(), ['changelist.pending', 'changelist.approved']);
+		assert.deepEqual(await contexts(), ['changelist.pending.editable', 'changelist.approved.editable']);
 
 		confirmation = 'Approve';
 		await run('approve', node);
-		assert.deepEqual(await contexts(), ['changelist.approved', 'changelist.approved']);
+		assert.deepEqual(await contexts(), ['changelist.approved.editable', 'changelist.approved.editable']);
 		await assert.rejects(run('approve', node), /nothing to approve/);
 
 		await run('release', node); // Not confirmed
@@ -123,13 +143,13 @@ suite('Changelists', () => {
 		confirmation = 'Release';
 		await run('release', node);
 		assert.deepEqual([...server.released], ['CH-2']);
-		assert.deepEqual(await contexts(), ['changelist.approved']);
+		assert.deepEqual(await contexts(), ['changelist.approved.editable']);
 		await assert.rejects(run('release', node), /already released/);
 	});
 
 	test('offers no approval when the contributors are not known', async () => {
 		server.hasLifecycleManagement = false;
-		assert.deepEqual(await contexts(), ['changelist', 'changelist']);
+		assert.deepEqual(await contexts(), ['changelist.editable', 'changelist.editable']);
 	});
 
 	test('refreshes only the changelists, and copies the text', async () => {
@@ -143,5 +163,63 @@ suite('Changelists', () => {
 		await run('copyText', (await load())[0]);
 		assert.equal(await clipboard.readText(), 'CH-2 Change 2');
 		await clipboard.writeText(previous);
+	});
+
+	test('filters until the filter is cleared', async () => {
+		server.released.add('CH-1');
+		const node = new TenantNode(tenant);
+		const ids = async () => (await load()).map(({ changelist }) => changelist.changeId);
+		const choose = (...labels: string[]) => Object.assign(vscode.window, {
+			showQuickPick: (items: vscode.QuickPickItem[]) => {
+				const label = labels.shift();
+				return Promise.resolve(label && (items.find(item => item.label.endsWith(label)) ?? assert.fail(label)));
+			}
+		});
+		assert.deepEqual(await ids(), ['CH-2']);
+
+		choose('Status', 'released', 'Apply');
+		await run('filter', node);
+		assert.deepEqual(await ids(), ['CH-1']);
+		assert.deepEqual(await contexts(), ['changelist.released']);
+		assert.equal(changelistTree.getTreeItem(node).description, 'filter: DEVELOPER, released');
+		assert.equal(changelistTree.getTreeItem(node).contextValue, 'tenant.loggedIn.filtered');
+
+		choose('Contributor'); // Then gives up
+		answer = 'OTHER';
+		await run('filter', node);
+		assert.deepEqual(await ids(), ['CH-1']);
+
+		choose('Status', 'any', 'Contributor', 'Apply');
+		await run('filter', node);
+		assert.deepEqual(await ids(), ['CH-2']);
+
+		choose('Changelist ID', 'Apply');
+		answer = 'CH-1';
+		await run('filter', node);
+		assert.deepEqual(changelistTree.getFilter(tenant), { changeId: 'CH-1' });
+		assert.deepEqual(await ids(), ['CH-1']);
+
+		await run('clearFilter', node);
+		choose('Released From', 'Apply');
+		answer = '2023-04-01';
+		await run('filter', node);
+		assert.deepEqual(changelistTree.getFilter(tenant), { user: 'DEVELOPER', status: 2, releasedFrom: '2023-04-01' });
+		assert.deepEqual(await ids(), ['CH-1']);
+		choose('Released Until', 'Apply');
+		answer = '2023-04-10';
+		await run('filter', node);
+		assert.ok(options?.validateInput?.('2023-03-31'));
+		assert.ok(options?.validateInput?.('10/04/2023'));
+		assert.equal(options?.validateInput?.('2023-04-01'), undefined);
+		assert.deepEqual(await ids(), []);
+		assert.equal(changelistTree.getTreeItem(node).description, 'filter: DEVELOPER, released, from 2023-04-01, until 2023-04-10');
+
+		await run('clearFilter', node);
+		assert.deepEqual(await ids(), ['CH-2']);
+		assert.equal(changelistTree.getTreeItem(node).contextValue, 'tenant.loggedIn');
+
+		choose('Apply'); // The default filter
+		await run('filter', node);
+		assert.equal(changelistTree.getFilter(tenant), undefined);
 	});
 });

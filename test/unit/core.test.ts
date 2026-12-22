@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CookieJar } from '../../src/core/cookieJar';
+import { isDay } from '../../src/core/date';
 import { findChange } from '../../src/core/findChange';
 import { toHeaderJson } from '../../src/core/json';
 import { commonParent, encodePath, normalizePath, parentPath, validateName } from '../../src/core/repositoryPath';
@@ -79,5 +80,12 @@ describe('findChange', () => {
 		assert.equal(await find([1, 2, 3], () => true), undefined);
 		assert.equal(await find([1, 2, 3], item => item === 2), undefined);
 		assert.equal(await find([], () => true), undefined);
+	});
+});
+
+describe('isDay', () => {
+	it('accepts only existing days', () => {
+		for (const day of ['2023-06-30', '2024-02-29']) assert.ok(isDay(day), day);
+		for (const day of ['', '2023-02-29', '2023-06-31', '2023-13-01', '30/06/2023', '2023-6-3']) assert.ok(!isDay(day), day);
 	});
 });

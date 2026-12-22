@@ -18,8 +18,10 @@ export async function askText(
 }
 
 /** Asks for a text which can be empty. Returns undefined only if the user gives up. */
-export async function askOptionalText(title: string, prompt: string): Promise<string | undefined> {
-	return (await vscode.window.showInputBox({ title, prompt, ignoreFocusOut: true }))?.trim();
+export async function askOptionalText(
+	title: string, prompt: string, initialValue?: string, validate?: (value: string) => string | undefined
+): Promise<string | undefined> {
+	return (await vscode.window.showInputBox({ title, prompt, value: initialValue, ignoreFocusOut: true, validateInput: validate }))?.trim();
 }
 
 export async function askPassword(title: string): Promise<string | undefined> {
@@ -38,6 +40,11 @@ export async function confirm(message: string, action: string, detail?: string):
 
 export async function pickUser(title: string, users: string[]): Promise<string | undefined> {
 	return vscode.window.showQuickPick(users, { title, ignoreFocusOut: true });
+}
+
+/** Picks one of the options, by its label. */
+export async function pickOption<T>(title: string, options: (vscode.QuickPickItem & { value: T })[]): Promise<{ value: T } | undefined> {
+	return vscode.window.showQuickPick(options, { title, ignoreFocusOut: true });
 }
 
 export async function pickTenant(title: string, tenants: Tenant[]): Promise<Tenant | undefined> {

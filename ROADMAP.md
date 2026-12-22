@@ -8,9 +8,8 @@ What is planned and what each item needs. The order inside of each section is no
 
 - [ ] Show the files of a changelist in the Changelists view
 - [ ] Open a file, or compare it, from the changelist
-- [ ] Filter by user and status
 
-**Already available:** `ChangeApi.getDetails()` returns the files, and `ChangeApi.list()` accepts a user and a status. `ChangeMgmt.xsjs?action=getChanges` also filters by contributors and status. The items of the view have the `changelist[.pending|.approved]` context value, for menus.
+**Already available:** `ChangeApi.getDetails()` returns the files and `ChangeApi.search()` filters by contributor, status, ID and release dates. The items of the view have the `changelist[.pending|.approved|.released][.editable]` context value, for menus.
 
 **Suggested design:** new nodes in `src/views/nodes.ts` as children of `ChangelistNode`, loaded only when the changelist is opened.
 

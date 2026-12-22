@@ -33,6 +33,8 @@ export class FakeHana {
 	/** Status of each contribution: 1 is pending and 2 is approved. */
 	readonly contributors = new Map([['CH-1', { DEVELOPER: 2 }], ['CH-2', { DEVELOPER: 1, OTHER: 2 }]] as [string, Record<string, number>][]);
 	readonly released = new Set<string>();
+	/** When a released changelist was released, to be filtered. */
+	releasedOn = '2023-04-15 12:00:00.000';
 	hasLifecycleManagement = true;
 	redirectTo?: string;
 	/** SQL statements which were executed. */
@@ -178,12 +180,17 @@ export class FakeHana {
 	}
 
 	private searchChanges(filter: Record<string, unknown>): unknown {
+		const { releasedFrom, releasedTo } = filter as Record<string, string | undefined>;
 		return this.changes()
 			.filter(({ changeID, status }) => changeID === (filter['changeID'] ?? changeID) && String(status) === (filter['changeStatus'] ?? String(status)))
+			.filter(({ status }) => (releasedFrom == null && releasedTo == null) || (status === 2
+				&& this.releasedOn >= (releasedFrom ?? '') && this.releasedOn <= (releasedTo ?? '9999')))
 			.map(change => ({
 				...change,
 				contributors: Object.entries(this.contributors.get(change.changeID) ?? {}).map(([user, status]) => ({ user, status: String(status) }))
-			}));
+			}))
+			.filter(({ contributors }) => !Array.isArray(filter['contributor'])
+				|| contributors.some(({ user }) => (filter['contributor'] as string[]).includes(user)));
 	}
 
 	/** Only the message of an edited description is from a real server. How it refuses something is not known. */

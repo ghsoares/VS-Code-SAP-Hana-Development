@@ -190,6 +190,8 @@ export class HanaConnection {
 		for (const [name, value] of Object.entries(request.query ?? {})) {
 			url.searchParams.set(name, value);
 		}
+		// Spaces as the Web IDE sends them. A plus sign of a value is already encoded.
+		url.search = url.search.replaceAll('+', '%20');
 
 		for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
 			const jar = new CookieJar(await session.load());

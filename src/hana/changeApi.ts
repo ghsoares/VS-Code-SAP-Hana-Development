@@ -10,6 +10,8 @@ export const OPEN_CHANGELIST = 1;
 export const RELEASED_CHANGELIST = 2;
 const PENDING_CONTRIBUTION = 1;
 const APPROVED_CONTRIBUTION = 2;
+/** The most changelists which a search returns. */
+export const SEARCH_LIMIT = 200;
 
 export interface Changelist {
 	changeId: string;
@@ -19,6 +21,17 @@ export interface Changelist {
 	createdBy: string;
 	/** Undefined when the server did not tell them. */
 	contributors?: Contributor[];
+}
+
+/** What is not defined is not filtered. */
+export interface ChangelistFilter {
+	/** Who contributes to the changelist. */
+	user?: string;
+	status?: number;
+	changeId?: string;
+	/** First and last days of the release, as YYYY-MM-DD. */
+	releasedFrom?: string;
+	releasedTo?: string;
 }
 
 export interface Contributor {
@@ -78,13 +91,18 @@ export class ChangeApi {
 		return toChangelists(data);
 	}
 
+	/** What is listed when nothing else is asked for: the open changelists of the current user. */
+	get defaultFilter(): ChangelistFilter {
+		return { user: this.connection.user, status: OPEN_CHANGELIST };
+	}
+
 	/**
 	 * Lists the open changelists of the current user with their contributors. These come from the
 	 * lifecycle management, so without access to it the changelists are returned without them.
 	 */
 	async listWithContributors(): Promise<Changelist[]> {
 		try {
-			return await this.search({ contributor: [this.connection.user], changeStatus: String(OPEN_CHANGELIST) });
+			return await this.search(this.defaultFilter);
 		} catch (error) {
 			if (error instanceof SessionExpiredError || error instanceof CertificateError) throw error;
 			return this.list();
@@ -93,7 +111,7 @@ export class ChangeApi {
 
 	/** Reads the current state of a changelist, with its contributors. */
 	async get(changeId: string): Promise<Changelist & { contributors: Contributor[] }> {
-		const changelist = (await this.search({ changeID: changeId })).find(found => found.changeId === changeId);
+		const changelist = (await this.search({ changeId })).find(found => found.changeId === changeId);
 		if (changelist == null) throw new Error(`Changelist ${changeId} was not found`);
 		return changelist;
 	}
@@ -180,11 +198,20 @@ export class ChangeApi {
 		});
 	}
 
-	private async search(filter: JsonObject): Promise<(Changelist & { contributors: Contributor[] })[]> {
+	/** Searches changelists of any user, newest first. Needs access to the lifecycle management. */
+	async search({ user, status, changeId, releasedFrom, releasedTo }: ChangelistFilter): Promise<(Changelist & { contributors: Contributor[] })[]> {
+		// Undefined values are left out of the JSON
+		const filter = {
+			contributor: user == null ? undefined : [user],
+			changeStatus: status == null ? undefined : String(status),
+			changeID: changeId,
+			releasedFrom: releasedFrom && `${releasedFrom} 00:00:00.000`,
+			releasedTo: releasedTo && `${releasedTo} 23:59:59.999`
+		};
 		const data = await this.connection.requestJson({
 			method: 'GET',
 			path: CHANGE_MANAGEMENT,
-			query: { action: 'getChanges', filter: JSON.stringify(filter), limit: '200' }
+			query: { action: 'getChanges', filter: JSON.stringify(filter), limit: String(SEARCH_LIMIT) }
 		});
 		const contributors = new Map(asArray(data).map(change => [
 			asString(change['changeID']),

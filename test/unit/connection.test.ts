@@ -245,4 +245,29 @@ describe('repository and changes', () => {
 		server.descriptions.set('CH-10', 'Change 10');
 		assert.deepEqual((await changes.list()).map(c => c.changeId), ['CH-10', 'CH-2', 'CH-1']);
 	});
+
+	it('searches changelists', async () => {
+		const { changes, server } = await loggedIn();
+		server.released.add('CH-1');
+		const search = async (filter: Parameters<typeof changes.search>[0]) => {
+			const ids = (await changes.search(filter)).map(({ changeId }) => changeId);
+			const { searchParams } = new URL(server.requests.at(-1)?.url ?? '', server.url);
+			return [ids, JSON.parse(searchParams.get('filter') ?? '')] as const;
+		};
+		assert.deepEqual(await search({}), [['CH-2', 'CH-1'], {}]);
+		assert.deepEqual(await search({ user: 'OTHER' }), [['CH-2'], { contributor: ['OTHER'] }]);
+		assert.deepEqual(await search({ status: 2 }), [['CH-1'], { changeStatus: '2' }]);
+		assert.deepEqual(await search({ changeId: 'CH-1' }), [['CH-1'], { changeID: 'CH-1' }]);
+		assert.deepEqual(await search({ releasedFrom: '2023-03-01', releasedTo: '2023-04-15' }), [
+			['CH-1'], { releasedFrom: '2023-03-01 00:00:00.000', releasedTo: '2023-04-15 23:59:59.999' }
+		]);
+		assert.match(server.requests.at(-1)?.url ?? '', /2023-03-01%2000/);
+		assert.deepEqual((await search({ releasedFrom: '2023-04-16' }))[0], []);
+		await search({ user: 'A+B C' });
+		assert.deepEqual((await search({ user: 'A+B C' }))[1], { contributor: ['A+B C'] });
+
+		// Another API would not apply the same filter
+		server.hasLifecycleManagement = false;
+		await assert.rejects(changes.search({ status: 2 }), /403/);
+	});
 });

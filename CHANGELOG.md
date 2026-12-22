@@ -12,8 +12,9 @@ Rewritten codebase. Tenants from 0.0.1 are imported, but a new login is needed.
 - *Restore This Version*, after checking out a version.
 - *Run SQL*, for the selection or the whole editor, with the results beside it. The tenant of each editor is shown in the status bar, and statements which can change data need a confirmation. The number of rows is limited by the setting `sapHanaStudio.sql.maxRows`.
 - Long values of the SQL results can be opened in an editor, and the results can be exported as CSV, choosing for each one the delimiter and if row numbers are included. The settings `sapHanaStudio.sql.csvDelimiter` and `sapHanaStudio.sql.csvRowNumbers` have the default options.
+- *Filter* for the changelists of a tenant, by contributor, status, ID and release dates. It is kept until it is cleared or VS Code is closed.
 - *New Changelist*, in the changelists of a tenant, without having to activate a file.
-- *Edit Description*, *Approve*, *Release* and *Copy ID and Description*, in the menu of a changelist. Its tooltip shows the contributors, and the ones ready to be released have another icon.
+- *Edit Description*, *Approve*, *Release* and *Copy ID and Description*, in the menu of a changelist. The description can only be edited in open changelists to which you contribute. Its tooltip shows the contributors, and the ones ready to be released have another icon.
 - *Refresh* for the changelists of a single tenant.
 - *Edit URL*, in the menu of a tenant. A new login is needed.
 - *Blame Version*, to find the version in which a text was added to or removed from a file.
