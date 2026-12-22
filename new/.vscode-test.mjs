@@ -7,6 +7,6 @@ const executable = process.env.VSCODE_TEST_EXECUTABLE;
 export default defineConfig(['extension', 'explorerRefresh'].map(name => ({
 	label: name,
 	files: `out/test/integration/${name}.test.js`,
-	mocha: { ui: 'tdd', timeout: 20000 },
+	mocha: { ui: 'tdd', timeout: 30000 },
 	...(executable ? { useInstallation: { fromPath: executable } } : {})
 })));

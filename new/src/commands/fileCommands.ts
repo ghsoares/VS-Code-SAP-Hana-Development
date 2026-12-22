@@ -25,7 +25,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 
 			const path = joinPath(parent.path, name);
 			await withProgress(`Creating '${path}'...`, () => parent.tenant.repository.createFile(path));
-			repositoryTree.refresh(parent);
+			repositoryTree.reload(parent);
 			await vscode.commands.executeCommand('vscode.open', repositoryUri(parent.tenant.name, path));
 		},
 
@@ -37,7 +37,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 
 			const path = joinPath(parent.path, name);
 			await withProgress(`Creating '${path}'...`, () => parent.tenant.repository.createPackage(path));
-			repositoryTree.refresh(parent);
+			repositoryTree.reload(parent);
 		},
 
 		'sapHanaStudio.explorer.copyFilePath': async node => {
@@ -66,7 +66,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 				});
 				await setCopiedFiles([]);
 			} finally {
-				repositoryTree.refresh(target);
+				repositoryTree.reload(target);
 			}
 		},
 
@@ -77,7 +77,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 
 			const activated = await withProgress(`Activating '${file.path}'...`, () => activate(file.tenant, { files: [file.path] }));
 			if (activated) void vscode.window.showInformationMessage(`'${file.path}' was activated`);
-			repositoryTree.refresh(file.parent);
+			repositoryTree.reload(file.parent);
 			changelistTree.refresh();
 		},
 
@@ -98,7 +98,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 			if (!await confirm(`Revert '${file.path}'?`, 'Revert', 'The changes which were not activated will be lost.')) return;
 
 			await withProgress(`Reverting '${file.path}'...`, () => file.tenant.repository.revert(file.path));
-			repositoryTree.refresh(file.parent);
+			repositoryTree.reload(file.parent);
 			fileSystem.notifyChanged(file.uri);
 		},
 
@@ -119,7 +119,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 			);
 			if (answer !== restore) return;
 			await repository.writeFile(file.path, await repository.readFile(file.path, version.version));
-			repositoryTree.refresh(file.parent);
+			repositoryTree.reload(file.parent);
 			fileSystem.notifyChanged(file.uri);
 		},
 
@@ -150,7 +150,7 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 					connection.resetStatus();
 					await connection.ensureChecked();
 				} else if (await connection.recheck() === 'loggedIn') {
-					// The status is not reset, as that would collapse the packages of the tenant
+					// The status is not reset, as that would collapse the tenant itself
 					repositoryTree.refreshTenant(tenant);
 					changelistTree.refreshTenant(tenant);
 				}

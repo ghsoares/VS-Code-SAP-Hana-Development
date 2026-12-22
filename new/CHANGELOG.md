@@ -15,6 +15,7 @@ Rewritten codebase. Tenants from 0.0.1 are imported, but a new login is needed.
 
 - Activated versions are read-only. Before, saving one replaced the current content of the file.
 - Dismissing the changelist selection cancels the activation. Before, the files already assigned were activated anyway.
+- Refreshing a package or a tenant closes the packages inside of it, to send a single request to the server.
 - URLs without a scheme use HTTPS.
 - Requires VS Code 1.146.
 

@@ -25,6 +25,17 @@ suite('Explorer refresh', () => {
 		return listedPackages();
 	}
 
+	async function expandAll(): Promise<void> {
+		await run('sapHanaStudioExplorer.focus');
+		// Goes to each row from the top, because expanding an open item moves the focus to its first child
+		for (let row = 0; row < 11; row++) {
+			await run('list.focusFirst');
+			for (let i = 0; i < row; i++) await run('list.focusDown');
+			await run('list.expand');
+			await sleep(200);
+		}
+	}
+
 	suiteSetup(async function () {
 		this.timeout(60000);
 		server = await FakeHana.start();
@@ -59,13 +70,7 @@ suite('Explorer refresh', () => {
 		await sleep(1000);
 		await run('sapHanaStudio.login', nodes.get(''));
 		await sleep(500);
-		await run('sapHanaStudioExplorer.focus');
-		await run('list.focusFirst');
-		for (let i = 0; i < 12; i++) {
-			await run('list.expand');
-			await sleep(200);
-			await run('list.focusDown');
-		}
+		await expandAll();
 		assert.ok(nodes.has('/a/a1/deep/f.js') && nodes.has('/b/f.js'), 'the packages were not expanded');
 	});
 
@@ -74,26 +79,27 @@ suite('Explorer refresh', () => {
 		await server.stop();
 	});
 
-	test('a package reloads only itself and what is open inside of it', async () => {
-		assert.deepEqual(await listedDuring(() => run('sapHanaStudio.explorer.refresh', nodes.get('/a/a2'))), ['/a/a2']);
-		assert.deepEqual(await listedDuring(() => run('sapHanaStudio.explorer.refresh', nodes.get('/a/a1'))), ['/a/a1', '/a/a1/deep']);
-	});
-
-	test('saving a file reloads its package', async () => {
-		const uri = nodes.get('/a/a2/f.js')?.uri;
+	test('saving a file reloads only its package and keeps the others open', async () => {
+		const uri = nodes.get('/a/f.js')?.uri;
 		assert.ok(uri);
 		const document = await vscode.workspace.openTextDocument(uri);
 		const edit = new vscode.WorkspaceEdit();
 		edit.insert(uri, new vscode.Position(0, 0), 'y');
 		assert.ok(await vscode.workspace.applyEdit(edit));
-		assert.deepEqual(await listedDuring(async () => assert.ok(await document.save())), ['/a/a2']);
-		assert.equal(server.files.get('/a/a2/f.js')?.inactive?.toString(), 'yx');
+		assert.deepEqual(await listedDuring(async () => assert.ok(await document.save())), ['/a']);
+		assert.equal(server.files.get('/a/f.js')?.inactive?.toString(), 'yx');
+		const file = nodes.get('/a/f.js');
+		assert.ok(file != null && 'isActive' in file && !file.isActive, 'the state of the file was not updated');
+		assert.deepEqual(await listedDuring(expandAll), [], 'some package was closed');
 	});
 
-	test('a tenant keeps its packages open', async () => {
-		assert.deepEqual(
-			await listedDuring(() => run('sapHanaStudio.explorer.refresh', nodes.get(''))),
-			['', '/a', '/a/a1', '/a/a1/deep', '/a/a2', '/b']
-		);
+	test('refreshing a package sends one request and closes the packages inside of it', async () => {
+		assert.deepEqual(await listedDuring(() => run('sapHanaStudio.explorer.refresh', nodes.get('/a'))), ['/a']);
+		assert.deepEqual(await listedDuring(expandAll), ['/a/a1', '/a/a1/deep', '/a/a2']);
+	});
+
+	test('refreshing a tenant sends one request and closes its packages', async () => {
+		assert.deepEqual(await listedDuring(() => run('sapHanaStudio.explorer.refresh', nodes.get(''))), ['']);
+		assert.deepEqual(await listedDuring(expandAll), ['/a', '/a/a1', '/a/a1/deep', '/a/a2', '/b']);
 	});
 });

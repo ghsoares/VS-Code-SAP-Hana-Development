@@ -16,6 +16,9 @@ export class TenantNode {
 }
 
 export class PackageNode {
+	private static lastId = 0;
+	/** Different for each instance: VS Code only keeps a package open while its ID is the same. */
+	readonly id = `package-${++PackageNode.lastId}`;
 	readonly tenant: Tenant;
 	readonly path: string;
 	readonly uri: vscode.Uri;
