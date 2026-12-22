@@ -3,6 +3,7 @@ import { baseName, normalizePath, parentPath } from '../core/repositoryPath';
 import type { HanaConnection } from './hanaConnection';
 
 const CHANGE_API = '/sap/hana/xs/dt/base/change';
+const CHANGE_MANAGEMENT = '/sap/hana/xs/lm/core/ChangeMgmt.xsjs';
 
 export const OPEN_CHANGELIST = 1;
 
@@ -74,7 +75,7 @@ export class ChangeApi {
 	async getDetails(changeId: string): Promise<ChangelistDetails> {
 		const data = asObject(await this.connection.requestJson({
 			method: 'GET',
-			path: '/sap/hana/xs/lm/core/ChangeMgmt.xsjs',
+			path: CHANGE_MANAGEMENT,
 			query: { action: 'readObjects', changeId }
 		}));
 		return {
@@ -102,6 +103,21 @@ export class ChangeApi {
 		const changeId = asString(data['ChangeId']);
 		if (changeId === '') throw new Error('The server did not return the ID of the new changelist');
 		return changeId;
+	}
+
+	async editDescription(changeId: string, description: string): Promise<void> {
+		const response = await this.connection.request({
+			method: 'POST',
+			path: CHANGE_MANAGEMENT,
+			// The lifecycle management page of the server sends JSON with this type
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+			body: Buffer.from(JSON.stringify({ action: 'editDescription', changeID: changeId, description }))
+		});
+		// The result is a sentence, so anything else is taken as a refusal
+		const message = response.body.toString('utf8').trim();
+		if (!message.includes('has been updated')) {
+			throw new Error(`The server did not confirm the new description of ${changeId}${message && `: ${message.slice(0, 500)}`}`);
+		}
 	}
 
 	findInactiveFiles(paths: readonly string[]): Promise<InactiveFiles> {

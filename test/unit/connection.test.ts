@@ -202,4 +202,15 @@ describe('repository and changes', () => {
 		await changes.findInactiveFiles(['/pkg/sub/x.js']);
 		assert.deepEqual(server.requests.at(-1)?.backPack['MassTransferData'], [{ Pkg: 'pkg/sub', Name: 'x.js', Dir: false }]);
 	});
+
+	it('edits the description of a changelist', async () => {
+		const { changes, server } = await loggedIn();
+		await changes.editDescription('CH-1', 'Preço & "ação"');
+		const request = server.requests.at(-1);
+		assert.equal(request?.url, '/sap/hana/xs/lm/core/ChangeMgmt.xsjs');
+		assert.equal(request.headers['content-type'], 'application/x-www-form-urlencoded; charset=UTF-8');
+		assert.deepEqual(JSON.parse(request.body), { action: 'editDescription', changeID: 'CH-1', description: 'Preço & "ação"' });
+		assert.equal((await changes.list()).at(-1)?.description, 'Preço & "ação"');
+		await assert.rejects(changes.editDescription('CH-9', 'x'), /did not confirm.*CH-9: not allowed/);
+	});
 });

@@ -14,6 +14,7 @@ export interface RecordedRequest {
 
 const FILE_API = '/sap/hana/xs/dt/base/file';
 const CHANGE_API = '/sap/hana/xs/dt/base/change';
+const CHANGE_MANAGEMENT = '/sap/hana/xs/lm/core/ChangeMgmt.xsjs';
 const NET_API = '/sap/hana/ide/common/remote/server/net.xsjs';
 
 /**
@@ -28,6 +29,7 @@ export class FakeHana {
 	unassigned: string[] = [];
 	assigned: { Path: string, ChangeId: string }[] = [];
 	assignedToOthers: { Path: string, ChangeId: string }[] = [];
+	readonly descriptions = new Map([['CH-1', 'Change 1'], ['CH-2', 'Change 2']]);
 	redirectTo?: string;
 	/** SQL statements which were executed. */
 	readonly statements: string[] = [];
@@ -118,6 +120,17 @@ export class FakeHana {
 		}
 		if (url.pathname === NET_API) return json(this.handleSql(body.toString()));
 		if (url.pathname === CHANGE_API) return json(...this.handleChange(method, backPack));
+		if (url.pathname === CHANGE_MANAGEMENT && method === 'POST') {
+			const { action, changeID, description } = JSON.parse(body.toString()) as Record<string, string>;
+			// How the real server refuses a change is not known
+			if (action !== 'editDescription' || changeID == null || description == null || !this.descriptions.has(changeID)) {
+				response.writeHead(200, { 'Content-Type': 'text/plain' }).end('not allowed');
+				return;
+			}
+			this.descriptions.set(changeID, description);
+			response.writeHead(200, { 'Content-Type': 'text/plain' }).end(`description of ${changeID} has been updated`);
+			return;
+		}
 		if (url.pathname.startsWith(FILE_API)) {
 			this.handleFile(method, decodeURIComponent(url.pathname.slice(FILE_API.length)), url, request, backPack, body, response, json);
 			return;
@@ -169,7 +182,7 @@ export class FakeHana {
 			}];
 		}
 		if ('User' in backPack) {
-			return [[1, 2].map(n => ({ changeID: `CH-${n}`, description: `Change ${n}`, status: 1, createdOn: '2026-01-01', createdBy: 'DEVELOPER' }))];
+			return [[...this.descriptions].map(([changeID, description]) => ({ changeID, description, status: 1, createdOn: '2026-01-01', createdBy: 'DEVELOPER' }))];
 		}
 		return [{ ChangeTrackingStatus: this.trackChanges }];
 	}

@@ -8,7 +8,6 @@ What is planned and what each item needs. The order inside of each section is no
 
 - [ ] Show the files of a changelist in the Changelists view
 - [ ] Open a file, or compare it, from the changelist
-- [ ] Edit the description
 - [ ] View the contributors
 - [ ] Create a changelist without having to activate a file
 - [ ] Filter by user and status
@@ -17,7 +16,7 @@ What is planned and what each item needs. The order inside of each section is no
 
 **Suggested design:** new nodes in `src/views/nodes.ts` as children of `ChangelistNode`, loaded only when the changelist is opened.
 
-**To find out:** the endpoints to edit the description and to read the contributors.
+**To find out:** the endpoint to read the contributors.
 
 ### Run SQL on the tenant
 

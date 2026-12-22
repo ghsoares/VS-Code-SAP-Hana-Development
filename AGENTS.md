@@ -41,7 +41,7 @@ npm test                   # all of the checks above
 | Versions | Open an activated version as read-only, restore it as inactive | `commands/fileCommands.ts` |
 | Comparison | With the active version, between versions, with another tenant (current or active), many files at once | `commands/compareCommands.ts` |
 | SQL | Run the selection or the whole editor, results in a page, open a whole value, export as CSV with options for each result, errors in the editor | `commands/sqlCommands.ts`, `hana/sqlApi.ts`, `core/sqlScript.ts`, `core/csv.ts`, `views/sql*.ts` |
-| Changelists | List the open ones of the user, list the files of the given IDs | `views/changelistTree.ts`, `commands/changelistCommands.ts` |
+| Changelists | List the open ones of the user, edit the description, list the files of the given IDs | `views/changelistTree.ts`, `commands/changelistCommands.ts` |
 
 Not supported: deleting and renaming files or packages, and changing an expired password.
 
@@ -61,6 +61,7 @@ Not supported: deleting and renaming files or packages, and changing an expired 
 - **Requests**: `HanaConnection.request()` adds the session cookies, gets a CSRF token before each change, follows redirects only inside of the tenant, and detects expired sessions. An expired session is answered with status 200 and an `x-sap-login-page` header.
 - **State**: a change in the login status goes from `HanaConnection` to `TenantRegistry.onDidChange`, which updates both views.
 - **Files**: `RepositoryFileSystem` makes the repository available to any VS Code editor. Editors do not need to know about HANA.
+- **Changelists**: `ChangeMgmt.xsjs` answers an edited description with a sentence, not JSON. Without the expected sentence, the edit is reported as failed.
 - **SQL**: a script is split by the extension and sent in a single request, because the current schema and temporary tables only last for one. The server continues after a statement which fails. In `errorPos`, rows count from one, starting at the `pos` sent with the statement, and columns count from zero. LOB values are cut to `limitLOBColumnSize` characters without any sign of it, but strings are not.
 - **SQL results**: the links of the page run commands, which must be in `enableCommandUris`, with the position of the table or value as argument. Its only script, allowed by a nonce, puts the selected CSV options in the link which exports. Every value of the database must be escaped.
 - **Storage**: tenants are in `globalState` (`sapHanaStudio.tenants.v2`) and session cookies in `SecretStorage`. Passwords are never stored.

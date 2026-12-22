@@ -65,6 +65,12 @@
                 "category": "SAP HANA"
             },
             {
+                "command": "sapHanaStudio.changelists.editDescription",
+                "title": "Edit Description...",
+                "icon": "$(edit)",
+                "category": "SAP HANA"
+            },
+            {
                 "command": "sapHanaStudio.explorer.newFile",
                 "title": "New File",
                 "icon": "$(file)",
@@ -221,6 +227,10 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.changelists.editDescription",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.newFile",
                     "when": "false"
                 },
@@ -302,6 +312,11 @@
                 }
             ],
             "view/item/context": [
+                {
+                    "command": "sapHanaStudio.changelists.editDescription",
+                    "when": "view == sapHanaStudioChangelists && viewItem == changelist",
+                    "group": "1_edit@1"
+                },
                 {
                     "command": "sapHanaStudio.login",
                     "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.loggedOut/",

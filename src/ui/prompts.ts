@@ -3,11 +3,14 @@ import type { FileVersion } from '../hana/repositoryApi';
 import type { Changelist } from '../hana/changeApi';
 import type { Tenant } from '../tenants/tenant';
 
-/** Asks for a text. Returns undefined if the user gives up. */
-export async function askText(title: string, prompt: string, validate?: (value: string) => string | undefined): Promise<string | undefined> {
+/** Asks for a text, starting with the given value. Returns undefined if the user gives up. */
+export async function askText(
+	title: string, prompt: string, validate?: (value: string) => string | undefined, initialValue?: string
+): Promise<string | undefined> {
 	const value = await vscode.window.showInputBox({
 		title,
 		prompt,
+		value: initialValue,
 		ignoreFocusOut: true,
 		validateInput: validate
 	});

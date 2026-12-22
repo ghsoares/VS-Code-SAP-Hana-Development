@@ -45,7 +45,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			...tenantCommands(services),
 			...fileCommands(services),
 			...compareCommands(services),
-			...changelistCommands(),
+			...changelistCommands(services),
 			...sqlCommands(services)
 		})
 	);
