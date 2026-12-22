@@ -21,16 +21,16 @@ What is planned and what each item needs. The order inside of each section is no
 
 ### Run SQL on the tenant
 
-- [ ] Run the selected text, or the whole editor, on a chosen tenant
-- [ ] Show the results in a table, with a limit of rows
-- [ ] Show the errors of the database in the editor
-- [ ] Cancel a running statement
-- [ ] Ask for confirmation before statements which change data
+Running a script and showing its results is done. What is missing:
+
+- [ ] Sort the results and copy cells
 - [ ] Export the results
+- [ ] Show the output tables of procedures (`tableTypeOutputList`)
+- [ ] Stop at the first statement which fails
 
-**Suggested design:** a `SqlApi` in `src/hana`, available as `tenant.sql`, and its commands in `src/commands/sqlCommands.ts`. It must be always visible on which tenant a statement will run.
+**Not possible:** cancelling a running statement, which the Web IDE does not support either.
 
-**To find out:** the endpoint used by the Web IDE, the privileges it needs, and how it handles large results and cancellation.
+**To find out:** the format of `tableTypeOutputList`, the type which the Web IDE sends for `WITH` and `DO`, how LOB and binary values are returned, and the privileges needed.
 
 ### Graphical editor for `.calculationview` files
 

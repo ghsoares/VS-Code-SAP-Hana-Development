@@ -1,6 +1,6 @@
 # SAP HANA Studio for VS Code
 
-Browse, edit, compare and activate the files of SAP HANA XS repositories.
+Browse, edit, compare and activate the files of SAP HANA XS repositories, and run SQL.
 
 ## Features
 
@@ -8,7 +8,18 @@ Browse, edit, compare and activate the files of SAP HANA XS repositories.
 - View and edit files, and create files and packages;
 - Compare files between versions and tenants;
 - Activate and revert files, assigning them to changelists;
-- List the open changelists.
+- List the open changelists;
+- Run SQL and see the results.
+
+## Running SQL
+
+Open an editor with the SQL language and use *Run SQL*, in its title or context menu. It runs the selected text, or everything if nothing is selected. The first time, it asks for the tenant, which is then shown in the status bar: click there to change it.
+
+- Statements are separated by `;`. **If one fails, the next ones are still executed.**
+- Anything other than `SELECT`, `WITH` and `SET SCHEMA` needs a confirmation.
+- `SET SCHEMA` and temporary tables only last for one execution, so run them together with the statements which need them.
+- A running statement cannot be cancelled.
+- Each query returns up to 1000 rows. Change it with the setting `sapHanaStudio.sql.maxRows`.
 
 ## Certificates
 

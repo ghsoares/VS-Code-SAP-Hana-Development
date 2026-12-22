@@ -1,7 +1,7 @@
 {
     "name": "sap-hana-studio",
     "displayName": "SAP HANA Studio",
-    "description": "Browse, edit, compare and activate SAP HANA XS repository files",
+    "description": "Browse, edit, compare and activate SAP HANA XS repository files, and run SQL",
     "version": "0.1.0",
     "private": true,
     "engines": {
@@ -159,6 +159,18 @@
                 "title": "Refresh",
                 "icon": "$(refresh)",
                 "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.sql.run",
+                "title": "Run SQL",
+                "icon": "$(play)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.sql.selectTenant",
+                "title": "Select SQL Tenant",
+                "icon": "$(database)",
+                "category": "SAP HANA"
             }
         ],
         "viewsContainers": {
@@ -267,6 +279,14 @@
                 {
                     "command": "sapHanaStudio.explorer.checkInactive",
                     "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.sql.run",
+                    "when": "editorIsOpen"
+                },
+                {
+                    "command": "sapHanaStudio.sql.selectTenant",
+                    "when": "editorIsOpen"
                 }
             ],
             "view/title": [
@@ -397,6 +417,20 @@
                     "when": "view == sapHanaStudioExplorer && viewItem == package && sapHanaStudio.explorer.hasFilesToPaste",
                     "group": "5_copy@1"
                 }
+            ],
+            "editor/title/run": [
+                {
+                    "command": "sapHanaStudio.sql.run",
+                    "when": "resourceLangId == sql",
+                    "group": "navigation@1"
+                }
+            ],
+            "editor/context": [
+                {
+                    "command": "sapHanaStudio.sql.run",
+                    "when": "editorLangId == sql",
+                    "group": "navigation@1"
+                }
             ]
         },
         "languages": [
@@ -416,7 +450,19 @@
                 "view": "sapHanaStudioExplorer",
                 "contents": "No tenants configured yet.\n[Add Tenant](command:sapHanaStudio.addTenant)"
             }
-        ]
+        ],
+        "configuration": {
+            "title": "SAP HANA Studio",
+            "properties": {
+                "sapHanaStudio.sql.maxRows": {
+                    "type": "integer",
+                    "default": 1000,
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "description": "Maximum number of rows returned by each SQL query."
+                }
+            }
+        }
     },
     "scripts": {
         "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",

@@ -5,6 +5,8 @@ import type { Tenant } from '../tenants/tenant';
 import type { TenantRegistry } from '../tenants/tenantRegistry';
 import type { ChangelistTreeProvider } from '../views/changelistTree';
 import type { RepositoryTreeProvider } from '../views/repositoryTree';
+import type { SqlEditors } from '../views/sqlEditors';
+import type { SqlResultsPanel } from '../views/sqlResultsPanel';
 
 /** What the commands work with. */
 export interface Services {
@@ -12,6 +14,8 @@ export interface Services {
 	fileSystem: RepositoryFileSystem;
 	repositoryTree: RepositoryTreeProvider;
 	changelistTree: ChangelistTreeProvider;
+	sqlEditors: SqlEditors;
+	sqlResults: SqlResultsPanel;
 	log: vscode.LogOutputChannel;
 }
 

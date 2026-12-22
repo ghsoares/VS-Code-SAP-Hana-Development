@@ -3,12 +3,15 @@ import { changelistCommands } from './commands/changelistCommands';
 import { registerCommands, type Services } from './commands/command';
 import { compareCommands } from './commands/compareCommands';
 import { fileCommands } from './commands/fileCommands';
+import { sqlCommands } from './commands/sqlCommands';
 import { tenantCommands } from './commands/tenantCommands';
 import { RepositoryFileSystem } from './fileSystem/repositoryFileSystem';
 import { SCHEME } from './fileSystem/uris';
 import { TenantRegistry } from './tenants/tenantRegistry';
 import { ChangelistTreeProvider } from './views/changelistTree';
 import { InactiveDecorationProvider, RepositoryTreeProvider } from './views/repositoryTree';
+import { SqlEditors } from './views/sqlEditors';
+import { SqlResultsPanel } from './views/sqlResultsPanel';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
 	const log = vscode.window.createOutputChannel('SAP HANA Studio', { log: true });
@@ -18,7 +21,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	const fileSystem = new RepositoryFileSystem(registry);
 	const repositoryTree = new RepositoryTreeProvider(registry);
 	const changelistTree = new ChangelistTreeProvider(registry);
-	const services: Services = { registry, fileSystem, repositoryTree, changelistTree, log };
+	const sqlEditors = new SqlEditors(registry);
+	const sqlResults = new SqlResultsPanel();
+	const services: Services = { registry, fileSystem, repositoryTree, changelistTree, sqlEditors, sqlResults, log };
 
 	context.subscriptions.push(
 		log,
@@ -26,6 +31,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		fileSystem,
 		repositoryTree,
 		changelistTree,
+		sqlEditors,
+		sqlResults,
 		vscode.workspace.registerFileSystemProvider(SCHEME, fileSystem, { isCaseSensitive: true }),
 		vscode.window.registerFileDecorationProvider(new InactiveDecorationProvider(SCHEME)),
 		vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: repositoryTree, canSelectMany: true }),
@@ -35,7 +42,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			...tenantCommands(services),
 			...fileCommands(services),
 			...compareCommands(services),
-			...changelistCommands()
+			...changelistCommands(),
+			...sqlCommands(services)
 		})
 	);
 }

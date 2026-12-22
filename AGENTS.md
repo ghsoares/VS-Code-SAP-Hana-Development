@@ -40,6 +40,7 @@ npm test                   # all of the checks above
 | Release | Activate a file or a whole package choosing the changelist, revert, find inactive files | `commands/activation.ts`, `commands/fileCommands.ts` |
 | Versions | Open an activated version as read-only, restore it as inactive | `commands/fileCommands.ts` |
 | Comparison | With the active version, between versions, with another tenant (current or active), many files at once | `commands/compareCommands.ts` |
+| SQL | Run the selection or the whole editor, results in a static page, errors in the editor | `commands/sqlCommands.ts`, `hana/sqlApi.ts`, `core/sqlScript.ts`, `views/sql*.ts` |
 | Changelists | List the open ones of the user, list the files of the given IDs | `views/changelistTree.ts`, `commands/changelistCommands.ts` |
 
 Not supported: deleting and renaming files or packages, and changing an expired password.
@@ -49,10 +50,10 @@ Not supported: deleting and renaming files or packages, and changing an expired 
 | Folder in `src/` | Responsibility |
 | --- | --- |
 | `core` | HTTP with certificate verification, cookies, paths, JSON readers, errors |
-| `hana` | `HanaConnection` and the APIs built on it: `RepositoryApi`, `ChangeApi` |
+| `hana` | `HanaConnection` and the APIs built on it: `RepositoryApi`, `ChangeApi`, `SqlApi` |
 | `tenants` | `Tenant` (configuration, connection and APIs), `TenantRegistry` (list and persistence) |
 | `fileSystem` | Repository files as `sapHanaStudio://<tenant>/<path>[?version=<n>]` |
-| `views` | Tree views; their nodes are the arguments of the commands |
+| `views` | Tree views, whose nodes are the arguments of the commands, and the SQL results and status bar |
 | `ui` | Reusable prompts |
 | `commands` | One file per area, mapping command IDs to handlers |
 | `extension.ts` | Creates and connects everything; has no logic of its own |
@@ -60,6 +61,7 @@ Not supported: deleting and renaming files or packages, and changing an expired 
 - **Requests**: `HanaConnection.request()` adds the session cookies, gets a CSRF token before each change, follows redirects only inside of the tenant, and detects expired sessions. An expired session is answered with status 200 and an `x-sap-login-page` header.
 - **State**: a change in the login status goes from `HanaConnection` to `TenantRegistry.onDidChange`, which updates both views.
 - **Files**: `RepositoryFileSystem` makes the repository available to any VS Code editor. Editors do not need to know about HANA.
+- **SQL**: a script is split by the extension and sent in a single request, because the current schema and temporary tables only last for one. The server continues after a statement which fails. In `errorPos`, rows count from one, starting at the `pos` sent with the statement, and columns count from zero.
 - **Storage**: tenants are in `globalState` (`sapHanaStudio.tenants.v2`) and session cookies in `SecretStorage`. Passwords are never stored.
 
 ## Rules

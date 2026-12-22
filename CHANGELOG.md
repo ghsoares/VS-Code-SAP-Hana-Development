@@ -10,6 +10,7 @@ Rewritten codebase. Tenants from 0.0.1 are imported, but a new login is needed.
 - Warning before using a tenant without encryption.
 - Refresh button in the views, and retry when clicking an unavailable tenant.
 - *Restore This Version*, after checking out a version.
+- *Run SQL*, for the selection or the whole editor, with the results beside it. The tenant of each editor is shown in the status bar, and statements which can change data need a confirmation. The number of rows is limited by the setting `sapHanaStudio.sql.maxRows`.
 
 ### Changed
 

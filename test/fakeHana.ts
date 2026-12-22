@@ -14,6 +14,7 @@ export interface RecordedRequest {
 
 const FILE_API = '/sap/hana/xs/dt/base/file';
 const CHANGE_API = '/sap/hana/xs/dt/base/change';
+const NET_API = '/sap/hana/ide/common/remote/server/net.xsjs';
 
 /**
  * In-memory imitation of the endpoints used by the extension, written from the behavior
@@ -28,6 +29,8 @@ export class FakeHana {
 	assigned: { Path: string, ChangeId: string }[] = [];
 	assignedToOthers: { Path: string, ChangeId: string }[] = [];
 	redirectTo?: string;
+	/** SQL statements which were executed. */
+	readonly statements: string[] = [];
 	private loggedIn = false;
 
 	private constructor(private readonly server: http.Server, private readonly scheme: string, private readonly host: string) { }
@@ -113,12 +116,47 @@ export class FakeHana {
 			this.loggedIn = false;
 			return json({});
 		}
+		if (url.pathname === NET_API) return json(this.handleSql(body.toString()));
 		if (url.pathname === CHANGE_API) return json(...this.handleChange(method, backPack));
 		if (url.pathname.startsWith(FILE_API)) {
 			this.handleFile(method, decodeURIComponent(url.pathname.slice(FILE_API.length)), url, request, backPack, body, response, json);
 			return;
 		}
 		json({}, 404);
+	}
+
+	/** Results by the content of the statement: NOPE fails, and any other query has three rows. */
+	private handleSql(body: string): unknown {
+		const { inputObject } = JSON.parse(decodeURI(body)) as {
+			inputObject: { statements: { statement: string, type: string, pos: { row: number } }[], maxResultSize: number }
+		};
+		const metadata = [
+			{ label: 'ID', name: 'ID', type: 3, typeName: 'INTEGER' },
+			{ label: 'NAME', name: 'NAME', type: 11, typeName: 'NVARCHAR' },
+			{ label: 'POSITION', type: 999, typeName: 'INTEGER' }
+		];
+		const entries = [[1, '<b>&'], [2, null], [3, 'c']].slice(0, inputObject.maxResultSize)
+			.map(([id, name], index) => ({ 0: id, 1: name, 2: index + 1 }));
+
+		return {
+			responses: inputObject.statements.map(({ statement, type, pos }) => {
+				const sql = decodeURI(statement);
+				this.statements.push(sql);
+				const before = sql.split('NOPE')[0]?.split('\n') ?? [];
+				const errorPos = { row: pos.row + before.length, col: before.at(-1)?.length };
+				const result = sql.includes('NOPE') ? { errorCode: 259, errorPos, message: '(dberror)  259 - invalid table name' }
+					: type === 'UPDATE' ? { executeTime: 0, rowAffected: 1, resultSets: [] }
+						: type === 'SELECT' ? { entries, metadata, exceedLimit: entries.length < 3 || undefined, rows: 3, executeTime: 0 }
+							: {
+								resultSets: [{ entries, metadata }, { entries: [], metadata: [] }],
+								scalarOutputs: { entries: [{ 0: 5, 1: 1 }], metadata: [{ label: 'P_TOTAL', type: 3, typeName: 'INTEGER' }, metadata[2]] },
+								tableTypeOutputList: null,
+								executeTime: 6,
+								isSuccess: false
+							};
+				return { type, schemaName: 'DEVELOPER', result };
+			})
+		};
 	}
 
 	private handleChange(method: string, backPack: Record<string, unknown>): [unknown] {
