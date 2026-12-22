@@ -58,6 +58,10 @@ export abstract class TenantTreeProvider<T extends object> implements vscode.Tre
 		this.changeEmitter.fire(node);
 	}
 
+	refreshTenant(tenant: Tenant): void {
+		this.refresh(this.tenantNode(tenant));
+	}
+
 	dispose(): void {
 		this.registryListener.dispose();
 		this.changeEmitter.dispose();

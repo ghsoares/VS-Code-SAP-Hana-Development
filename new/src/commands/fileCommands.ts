@@ -144,9 +144,16 @@ export function fileCommands({ registry, fileSystem, repositoryTree, changelistT
 				return;
 			}
 			const tenants = node instanceof TenantNode ? [node.tenant] : registry.all;
-			await Promise.all(tenants.map(tenant => {
-				tenant.connection.resetStatus();
-				return tenant.connection.ensureChecked();
+			await Promise.all(tenants.map(async tenant => {
+				const { connection } = tenant;
+				if (connection.status !== 'loggedIn') {
+					connection.resetStatus();
+					await connection.ensureChecked();
+				} else if (await connection.recheck() === 'loggedIn') {
+					// The status is not reset, as that would collapse the packages of the tenant
+					repositoryTree.refreshTenant(tenant);
+					changelistTree.refreshTenant(tenant);
+				}
 			}));
 		}
 	};

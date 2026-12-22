@@ -75,7 +75,11 @@ export class HanaConnection {
 
 	/** Checks the status once; concurrent callers share the same check. */
 	async ensureChecked(): Promise<LoginStatus> {
-		if (this.currentStatus !== 'unchecked') return this.currentStatus;
+		return this.currentStatus === 'unchecked' ? this.recheck() : this.currentStatus;
+	}
+
+	/** Checks the status again, keeping the current one until the server answers. */
+	recheck(): Promise<LoginStatus> {
 		this.pendingCheck ??= this.checkSession().finally(() => { this.pendingCheck = undefined; });
 		return this.pendingCheck;
 	}
