@@ -1,3 +1,4 @@
+import { CertificateError, SessionExpiredError } from '../core/errors';
 import { asArray, asDate, asObject, asString, type JsonObject } from '../core/json';
 import { baseName, normalizePath, parentPath } from '../core/repositoryPath';
 import type { HanaConnection } from './hanaConnection';
@@ -6,6 +7,9 @@ const CHANGE_API = '/sap/hana/xs/dt/base/change';
 const CHANGE_MANAGEMENT = '/sap/hana/xs/lm/core/ChangeMgmt.xsjs';
 
 export const OPEN_CHANGELIST = 1;
+export const RELEASED_CHANGELIST = 2;
+const PENDING_CONTRIBUTION = 1;
+const APPROVED_CONTRIBUTION = 2;
 
 export interface Changelist {
 	changeId: string;
@@ -13,6 +17,14 @@ export interface Changelist {
 	status: number;
 	createdOn: Date;
 	createdBy: string;
+	/** Undefined when the server did not tell them. */
+	contributors?: Contributor[];
+}
+
+export interface Contributor {
+	user: string;
+	/** Whether the contribution was approved. All of them must be, to release the changelist. */
+	status: 'pending' | 'approved' | 'unknown';
 }
 
 export interface ChangelistDetails {
@@ -63,13 +75,44 @@ export class ChangeApi {
 				Status: filter.status ?? OPEN_CHANGELIST
 			}
 		});
-		return asArray(data).map(change => ({
-			changeId: asString(change['changeID']),
-			description: asString(change['description']),
-			status: Number(change['status']),
-			createdOn: asDate(change['createdOn']),
-			createdBy: asString(change['createdBy'])
-		})).sort((a, b) => b.changeId.localeCompare(a.changeId));
+		return toChangelists(data);
+	}
+
+	/**
+	 * Lists the open changelists of the current user with their contributors. These come from the
+	 * lifecycle management, so without access to it the changelists are returned without them.
+	 */
+	async listWithContributors(): Promise<Changelist[]> {
+		try {
+			return await this.search({ contributor: [this.connection.user], changeStatus: String(OPEN_CHANGELIST) });
+		} catch (error) {
+			if (error instanceof SessionExpiredError || error instanceof CertificateError) throw error;
+			return this.list();
+		}
+	}
+
+	/** Reads the current state of a changelist, with its contributors. */
+	async get(changeId: string): Promise<Changelist & { contributors: Contributor[] }> {
+		const changelist = (await this.search({ changeID: changeId })).find(found => found.changeId === changeId);
+		if (changelist == null) throw new Error(`Changelist ${changeId} was not found`);
+		return changelist;
+	}
+
+	/** Approves what a user contributed to a changelist. */
+	async approve(changeId: string, user: string, comment: string): Promise<void> {
+		const message = await this.manage({ action: 'approveContribution', changeID: changeId, userName: user, comment });
+		// The format of the answer is not known, so check the result instead
+		const { contributors } = await this.get(changeId);
+		if (contributors.find(contributor => contributor.user === user)?.status !== 'approved') {
+			throw new Error(notConfirmed(`the approval of ${changeId}`, message));
+		}
+	}
+
+	async release(changeId: string): Promise<void> {
+		const message = await this.manage({ action: 'releaseChange', changeID: changeId });
+		if ((await this.get(changeId)).status !== RELEASED_CHANGELIST) {
+			throw new Error(notConfirmed(`the release of ${changeId}`, message));
+		}
 	}
 
 	async getDetails(changeId: string): Promise<ChangelistDetails> {
@@ -116,7 +159,7 @@ export class ChangeApi {
 		// The result is a sentence, so anything else is taken as a refusal
 		const message = response.body.toString('utf8').trim();
 		if (!message.includes('has been updated')) {
-			throw new Error(`The server did not confirm the new description of ${changeId}${message && `: ${message.slice(0, 500)}`}`);
+			throw new Error(notConfirmed(`the new description of ${changeId}`, message));
 		}
 	}
 
@@ -137,6 +180,28 @@ export class ChangeApi {
 		});
 	}
 
+	private async search(filter: JsonObject): Promise<(Changelist & { contributors: Contributor[] })[]> {
+		const data = await this.connection.requestJson({
+			method: 'GET',
+			path: CHANGE_MANAGEMENT,
+			query: { action: 'getChanges', filter: JSON.stringify(filter), limit: '200' }
+		});
+		const contributors = new Map(asArray(data).map(change => [
+			asString(change['changeID']),
+			asArray(change['contributors']).map((contributor): Contributor => ({
+				user: asString(contributor['user']),
+				status: contributionStatus(Number(contributor['status']))
+			}))
+		]));
+		return toChangelists(data).map(changelist => ({ ...changelist, contributors: contributors.get(changelist.changeId) ?? [] }));
+	}
+
+	/** Runs an action of the lifecycle management and returns its message. */
+	private async manage(action: JsonObject): Promise<string> {
+		const response = await this.connection.request({ method: 'POST', path: CHANGE_MANAGEMENT, json: action });
+		return response.body.toString('utf8').trim();
+	}
+
 	private async queryInactiveFiles(backPack: JsonObject): Promise<InactiveFiles> {
 		const data = asObject(await this.connection.requestJson({
 			method: 'GET',
@@ -153,4 +218,23 @@ export class ChangeApi {
 			assignedToOthers: asArray(data['AssignedNotContributor']).map(toAssigned)
 		};
 	}
+}
+
+/** Newest first. The number at the end of the IDs does not have a fixed length. */
+function toChangelists(data: unknown): Changelist[] {
+	return asArray(data).map(change => ({
+		changeId: asString(change['changeID']),
+		description: asString(change['description']),
+		status: Number(change['status']),
+		createdOn: asDate(change['createdOn']),
+		createdBy: asString(change['createdBy'])
+	})).sort((a, b) => b.changeId.localeCompare(a.changeId, undefined, { numeric: true }));
+}
+
+function contributionStatus(status: number): Contributor['status'] {
+	return status === PENDING_CONTRIBUTION ? 'pending' : status === APPROVED_CONTRIBUTION ? 'approved' : 'unknown';
+}
+
+function notConfirmed(what: string, message: string): string {
+	return `The server did not confirm ${what}${message && `: ${message.slice(0, 500)}`}`;
 }

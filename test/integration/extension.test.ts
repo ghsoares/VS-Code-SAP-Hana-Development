@@ -54,6 +54,29 @@ suite('Tenants', () => {
 		await reloaded.load();
 		assert.equal(reloaded.all.length, 1);
 	});
+
+	test('does not keep anything of the old server when the URL changes', async () => {
+		const [server, other] = await Promise.all([FakeHana.start(), FakeHana.start()]);
+		try {
+			const { secrets, registry } = createRegistry();
+			await registry.add({ name: 'FIRST', baseUrl: 'https://first' });
+			const certificate = { fingerprint256: 'x', subject: '', validTo: '' };
+			const tenant = await registry.add({ name: 'DEV', baseUrl: server.url.origin, allowHttp: true, certificate });
+			await registry.add({ name: 'LAST', baseUrl: 'https://last' });
+			await tenant.connection.login('developer', PASSWORD);
+			assert.equal(secrets.values.size, 1);
+
+			const moved = await registry.changeUrl(tenant, { baseUrl: other.url.origin });
+			assert.equal(registry.get('dev'), moved);
+			assert.deepEqual(registry.all.map(({ name }) => name), ['FIRST', 'DEV', 'LAST']);
+			assert.deepEqual(moved.config, { name: 'DEV', baseUrl: other.url.origin });
+			assert.equal(secrets.values.size, 0);
+			assert.equal(await moved.connection.ensureChecked(), 'loggedOut');
+			assert.equal(other.requests.at(-1)?.headers.cookie, undefined);
+		} finally {
+			await Promise.all([server.stop(), other.stop()]);
+		}
+	});
 });
 
 suite('File system', () => {

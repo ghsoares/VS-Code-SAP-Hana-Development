@@ -30,6 +30,10 @@ export class FakeHana {
 	assigned: { Path: string, ChangeId: string }[] = [];
 	assignedToOthers: { Path: string, ChangeId: string }[] = [];
 	readonly descriptions = new Map([['CH-1', 'Change 1'], ['CH-2', 'Change 2']]);
+	/** Status of each contribution: 1 is pending and 2 is approved. */
+	readonly contributors = new Map([['CH-1', { DEVELOPER: 2 }], ['CH-2', { DEVELOPER: 1, OTHER: 2 }]] as [string, Record<string, number>][]);
+	readonly released = new Set<string>();
+	hasLifecycleManagement = true;
 	redirectTo?: string;
 	/** SQL statements which were executed. */
 	readonly statements: string[] = [];
@@ -120,15 +124,10 @@ export class FakeHana {
 		}
 		if (url.pathname === NET_API) return json(this.handleSql(body.toString()));
 		if (url.pathname === CHANGE_API) return json(...this.handleChange(method, backPack));
-		if (url.pathname === CHANGE_MANAGEMENT && method === 'POST') {
-			const { action, changeID, description } = JSON.parse(body.toString()) as Record<string, string>;
-			// How the real server refuses a change is not known
-			if (action !== 'editDescription' || changeID == null || description == null || !this.descriptions.has(changeID)) {
-				response.writeHead(200, { 'Content-Type': 'text/plain' }).end('not allowed');
-				return;
-			}
-			this.descriptions.set(changeID, description);
-			response.writeHead(200, { 'Content-Type': 'text/plain' }).end(`description of ${changeID} has been updated`);
+		if (url.pathname === CHANGE_MANAGEMENT) {
+			if (!this.hasLifecycleManagement) return json({}, 403);
+			if (method === 'GET') return json(this.searchChanges(JSON.parse(url.searchParams.get('filter') ?? '{}') as Record<string, unknown>));
+			response.writeHead(200, { 'Content-Type': 'text/plain' }).end(this.manageChange(JSON.parse(body.toString()) as Record<string, string>));
 			return;
 		}
 		if (url.pathname.startsWith(FILE_API)) {
@@ -172,6 +171,40 @@ export class FakeHana {
 		};
 	}
 
+	private changes() {
+		return [...this.descriptions].map(([changeID, description]) => ({
+			changeID, description, status: this.released.has(changeID) ? 2 : 1, createdOn: '2026-01-01', createdBy: 'DEVELOPER'
+		}));
+	}
+
+	private searchChanges(filter: Record<string, unknown>): unknown {
+		return this.changes()
+			.filter(({ changeID, status }) => changeID === (filter['changeID'] ?? changeID) && String(status) === (filter['changeStatus'] ?? String(status)))
+			.map(change => ({
+				...change,
+				contributors: Object.entries(this.contributors.get(change.changeID) ?? {}).map(([user, status]) => ({ user, status: String(status) }))
+			}));
+	}
+
+	/** Only the message of an edited description is from a real server. How it refuses something is not known. */
+	private manageChange({ action, changeID = '', description = '', userName = '' }: Record<string, string>): string {
+		const contributors = this.contributors.get(changeID);
+		if (contributors == null || !this.descriptions.has(changeID)) return 'not allowed';
+		if (action === 'editDescription') {
+			this.descriptions.set(changeID, description);
+			return `description of ${changeID} has been updated`;
+		}
+		if (action === 'approveContribution' && userName in contributors) {
+			contributors[userName] = 2;
+			return 'ok';
+		}
+		if (action === 'releaseChange' && Object.values(contributors).every(status => status === 2)) {
+			this.released.add(changeID);
+			return 'ok';
+		}
+		return 'not allowed';
+	}
+
 	private handleChange(method: string, backPack: Record<string, unknown>): [unknown] {
 		if (method === 'POST') return [{ ChangeId: 'NEW-1' }];
 		if (backPack['MassTransfer']) {
@@ -182,7 +215,7 @@ export class FakeHana {
 			}];
 		}
 		if ('User' in backPack) {
-			return [[...this.descriptions].map(([changeID, description]) => ({ changeID, description, status: 1, createdOn: '2026-01-01', createdBy: 'DEVELOPER' }))];
+			return [this.changes().filter(change => change.status === backPack['Status'])];
 		}
 		return [{ ChangeTrackingStatus: this.trackChanges }];
 	}

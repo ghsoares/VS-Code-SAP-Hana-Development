@@ -14,7 +14,8 @@ suite('Changelists', () => {
 	let refreshes = 0;
 	let answer: string | undefined;
 	let options: vscode.InputBoxOptions | undefined;
-	const { showInputBox } = vscode.window;
+	let confirmation: string | undefined;
+	const { showInputBox, showQuickPick, showWarningMessage } = vscode.window;
 
 	setup(async () => {
 		server = await FakeHana.start();
@@ -39,17 +40,24 @@ suite('Changelists', () => {
 			options = inputOptions;
 			return Promise.resolve(answer);
 		};
+		Object.assign(vscode.window, {
+			showQuickPick: (items: unknown[]) => Promise.resolve(items[0]),
+			showWarningMessage: () => Promise.resolve(confirmation)
+		});
 	});
 	teardown(async () => {
-		vscode.window.showInputBox = showInputBox;
+		Object.assign(vscode.window, { showInputBox, showQuickPick, showWarningMessage });
 		changelistTree.dispose();
 		await server.stop();
 	});
 
 	const load = async () => (await changelistTree.getChildren(new TenantNode(tenant)))
 		.filter(node => node instanceof ChangelistNode);
-	const edit = (node: unknown) =>
-		changelistCommands({ changelistTree })['sapHanaStudio.changelists.editDescription']?.(node);
+	const run = async (name: string, node: unknown) => {
+		await (changelistCommands({ changelistTree })[`sapHanaStudio.changelists.${name}`] ?? assert.fail())(node);
+	};
+	const edit = (node: unknown) => run('editDescription', node);
+	const contexts = async () => (await load()).map(node => changelistTree.getTreeItem(node).contextValue);
 
 	test('edits the description', async () => {
 		answer = ' New description ';
@@ -72,7 +80,52 @@ suite('Changelists', () => {
 		answer = 'New description';
 		const [node] = await load();
 		server.descriptions.clear();
-		await assert.rejects(Promise.resolve(edit(node)), /did not confirm/);
+		await assert.rejects(edit(node), /did not confirm/);
 		assert.equal(refreshes, 0);
+	});
+
+	test('approves and releases after a confirmation', async () => {
+		assert.deepEqual(await contexts(), ['changelist.pending', 'changelist.approved']);
+		const [node] = await load();
+		await assert.rejects(run('release', node), /needs the approval of the contribution of DEVELOPER/);
+
+		answer = undefined;
+		confirmation = 'Approve';
+		await run('approve', node);
+		answer = '';
+		confirmation = undefined;
+		await run('approve', node);
+		assert.deepEqual(await contexts(), ['changelist.pending', 'changelist.approved']);
+
+		confirmation = 'Approve';
+		await run('approve', node);
+		assert.deepEqual(await contexts(), ['changelist.approved', 'changelist.approved']);
+		await assert.rejects(run('approve', node), /nothing to approve/);
+
+		await run('release', node); // Not confirmed
+		assert.equal(server.released.size, 0);
+		confirmation = 'Release';
+		await run('release', node);
+		assert.deepEqual([...server.released], ['CH-2']);
+		assert.deepEqual(await contexts(), ['changelist.approved']);
+		await assert.rejects(run('release', node), /already released/);
+	});
+
+	test('offers no approval when the contributors are not known', async () => {
+		server.hasLifecycleManagement = false;
+		assert.deepEqual(await contexts(), ['changelist', 'changelist']);
+	});
+
+	test('refreshes only the changelists, and copies the text', async () => {
+		const requests = server.requests.length;
+		await run('refresh', new TenantNode(tenant));
+		assert.equal(refreshes, 1);
+		assert.equal(server.requests.length, requests);
+
+		const { clipboard } = vscode.env;
+		const previous = await clipboard.readText();
+		await run('copyText', (await load())[0]);
+		assert.equal(await clipboard.readText(), 'CH-2 Change 2');
+		await clipboard.writeText(previous);
 	});
 });

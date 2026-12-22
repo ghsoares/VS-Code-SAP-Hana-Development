@@ -56,6 +56,18 @@ export class TenantRegistry implements vscode.Disposable {
 		this.changeEmitter.fire(tenant);
 	}
 
+	/**
+	 * Moves a tenant to another address. As it can be another server, the session, the trusted
+	 * certificate and the permission to use HTTP are not kept.
+	 */
+	async changeUrl(tenant: Tenant, config: Pick<TenantConfig, 'baseUrl' | 'allowHttp'>): Promise<Tenant> {
+		await this.sessionStore(tenant.name).clear();
+		const moved = this.register({ name: tenant.name, ...config });
+		await this.save();
+		this.changeEmitter.fire(undefined);
+		return moved;
+	}
+
 	async remove(tenant: Tenant): Promise<void> {
 		this.tenants.delete(tenantKey(tenant.name));
 		await this.save();

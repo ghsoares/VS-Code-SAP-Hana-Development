@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CookieJar } from '../../src/core/cookieJar';
+import { findChange } from '../../src/core/findChange';
 import { toHeaderJson } from '../../src/core/json';
 import { commonParent, encodePath, normalizePath, parentPath, validateName } from '../../src/core/repositoryPath';
 import { parseTenantUrl } from '../../src/core/tenantUrl';
@@ -61,4 +62,22 @@ it('escapes header JSON to ASCII', () => {
 	const encoded = toHeaderJson({ a: 'ação €' });
 	assert.match(encoded, /^[\x20-\x7e]+$/);
 	assert.deepEqual(JSON.parse(encoded), { a: 'ação €' });
+});
+
+describe('findChange', () => {
+	const find = (items: number[], test: (item: number) => boolean) => findChange(items, item => Promise.resolve(test(item)));
+
+	it('finds where the result changes', async () => {
+		const items = Array.from({ length: 20 }, (_, index) => index);
+		for (const limit of items.slice(1)) {
+			assert.deepEqual(await find(items, item => item >= limit), { index: limit, result: true });
+			assert.deepEqual(await find(items, item => item < limit), { index: limit, result: false });
+		}
+	});
+
+	it('does not guess when both ends are equal', async () => {
+		assert.equal(await find([1, 2, 3], () => true), undefined);
+		assert.equal(await find([1, 2, 3], item => item === 2), undefined);
+		assert.equal(await find([], () => true), undefined);
+	});
 });

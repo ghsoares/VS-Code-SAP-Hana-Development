@@ -213,4 +213,36 @@ describe('repository and changes', () => {
 		assert.equal((await changes.list()).at(-1)?.description, 'Preço & "ação"');
 		await assert.rejects(changes.editDescription('CH-9', 'x'), /did not confirm.*CH-9: not allowed/);
 	});
+
+	it('approves and releases a changelist', async () => {
+		const { changes, server } = await loggedIn();
+		const states = async () => (await changes.listWithContributors()).map(c => [c.changeId, c.contributors?.map(({ status }) => status)]);
+		assert.deepEqual(await states(), [['CH-2', ['pending', 'approved']], ['CH-1', ['approved']]]);
+		const { searchParams } = new URL(server.requests.at(-1)?.url ?? '', server.url);
+		assert.deepEqual(JSON.parse(searchParams.get('filter') ?? ''), { contributor: ['DEVELOPER'], changeStatus: '1' });
+
+		await assert.rejects(changes.release('CH-2'), /did not confirm the release of CH-2: not allowed/);
+		await assert.rejects(changes.approve('CH-2', 'NOBODY', ''), /did not confirm the approval/);
+		await changes.approve('CH-2', 'DEVELOPER', 'Olá');
+		assert.deepEqual(JSON.parse(server.requests.findLast(({ method }) => method === 'POST')?.body ?? ''), {
+			action: 'approveContribution', changeID: 'CH-2', userName: 'DEVELOPER', comment: 'Olá'
+		});
+		await changes.release('CH-2');
+		assert.deepEqual(await states(), [['CH-1', ['approved']]]);
+		await assert.rejects(changes.get('CH-9'), /not found/);
+	});
+
+	it('lists the changelists without access to the lifecycle management', async () => {
+		const { changes, server } = await loggedIn();
+		server.hasLifecycleManagement = false;
+		assert.deepEqual((await changes.listWithContributors()).map(c => [c.changeId, c.contributors]), [['CH-2', undefined], ['CH-1', undefined]]);
+		server.expireSession();
+		await assert.rejects(changes.listWithContributors(), SessionExpiredError);
+	});
+
+	it('sorts the changelists by number', async () => {
+		const { changes, server } = await loggedIn();
+		server.descriptions.set('CH-10', 'Change 10');
+		assert.deepEqual((await changes.list()).map(c => c.changeId), ['CH-10', 'CH-2', 'CH-1']);
+	});
 });

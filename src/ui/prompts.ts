@@ -17,6 +17,11 @@ export async function askText(
 	return value?.trim() || undefined;
 }
 
+/** Asks for a text which can be empty. Returns undefined only if the user gives up. */
+export async function askOptionalText(title: string, prompt: string): Promise<string | undefined> {
+	return (await vscode.window.showInputBox({ title, prompt, ignoreFocusOut: true }))?.trim();
+}
+
 export async function askPassword(title: string): Promise<string | undefined> {
 	return await vscode.window.showInputBox({ title, password: true, ignoreFocusOut: true }) || undefined;
 }
@@ -29,6 +34,10 @@ export async function askList(title: string, prompt: string): Promise<string[] |
 
 export async function confirm(message: string, action: string, detail?: string): Promise<boolean> {
 	return await vscode.window.showWarningMessage(message, { modal: true, detail }, action) === action;
+}
+
+export async function pickUser(title: string, users: string[]): Promise<string | undefined> {
+	return vscode.window.showQuickPick(users, { title, ignoreFocusOut: true });
 }
 
 export async function pickTenant(title: string, tenants: Tenant[]): Promise<Tenant | undefined> {

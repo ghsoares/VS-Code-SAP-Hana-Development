@@ -6,9 +6,9 @@ Browse, edit, compare and activate the files of SAP HANA XS repositories, and ru
 
 - Manage multiple systems (tenants);
 - View and edit files, and create files and packages;
-- Compare files between versions and tenants;
+- Compare files between versions and tenants, and find the version which added or removed a text;
 - Activate and revert files, assigning them to changelists;
-- List the open changelists and edit their descriptions;
+- List the open changelists, edit their descriptions, approve and release them;
 - Run SQL and see the results.
 
 ## Running SQL

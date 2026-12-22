@@ -71,6 +71,42 @@
                 "category": "SAP HANA"
             },
             {
+                "command": "sapHanaStudio.changelists.approve",
+                "title": "Approve...",
+                "icon": "$(check)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.changelists.release",
+                "title": "Release...",
+                "icon": "$(rocket)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.changelists.copyText",
+                "title": "Copy ID and Description",
+                "icon": "$(copy)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.changelists.refresh",
+                "title": "Refresh",
+                "icon": "$(refresh)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.editTenantUrl",
+                "title": "Edit URL...",
+                "icon": "$(edit)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.blameVersion",
+                "title": "Blame Version...",
+                "icon": "$(search)",
+                "category": "SAP HANA"
+            },
+            {
                 "command": "sapHanaStudio.explorer.newFile",
                 "title": "New File",
                 "icon": "$(file)",
@@ -231,6 +267,30 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.changelists.approve",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.release",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.copyText",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.refresh",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.editTenantUrl",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.blameVersion",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.explorer.newFile",
                     "when": "false"
                 },
@@ -314,8 +374,28 @@
             "view/item/context": [
                 {
                     "command": "sapHanaStudio.changelists.editDescription",
-                    "when": "view == sapHanaStudioChangelists && viewItem == changelist",
+                    "when": "view == sapHanaStudioChangelists && viewItem =~ /^changelist/",
                     "group": "1_edit@1"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.approve",
+                    "when": "view == sapHanaStudioChangelists && viewItem == 'changelist.pending'",
+                    "group": "2_state@1"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.release",
+                    "when": "view == sapHanaStudioChangelists && viewItem == 'changelist.approved'",
+                    "group": "2_state@2"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.copyText",
+                    "when": "view == sapHanaStudioChangelists && viewItem =~ /^changelist/",
+                    "group": "5_copy@1"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.refresh",
+                    "when": "view == sapHanaStudioChangelists && viewItem =~ /^tenant\\./",
+                    "group": "2_view@1"
                 },
                 {
                     "command": "sapHanaStudio.login",
@@ -353,9 +433,14 @@
                     "group": "9_manage@1"
                 },
                 {
-                    "command": "sapHanaStudio.deleteTenant",
+                    "command": "sapHanaStudio.editTenantUrl",
                     "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\./",
                     "group": "9_manage@2"
+                },
+                {
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\./",
+                    "group": "9_manage@3"
                 },
                 {
                     "command": "sapHanaStudio.explorer.activateFile",
@@ -391,6 +476,11 @@
                     "command": "sapHanaStudio.explorer.checkoutVersion",
                     "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
                     "group": "2_compare@5"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.blameVersion",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "2_compare@6"
                 },
                 {
                     "command": "sapHanaStudio.explorer.copyFilePath",

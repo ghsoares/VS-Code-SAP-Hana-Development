@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 import { HttpError } from '../core/errors';
+import { findChange } from '../core/findChange';
 import { baseName, normalizePath } from '../core/repositoryPath';
 import { repositoryUri } from '../fileSystem/uris';
 import type { FileVersion } from '../hana/repositoryApi';
 import type { Tenant } from '../tenants/tenant';
-import { askList, forEachWithProgress, pickTenant, pickVersion, showFileList, withProgress } from '../ui/prompts';
+import { askList, askText, forEachWithProgress, pickTenant, pickVersion, showFileList, withProgress } from '../ui/prompts';
 import { FileNode, TenantNode } from '../views/nodes';
 import { expectNode, requireLogin, type CommandHandlers, type Services } from './command';
 
@@ -25,6 +26,15 @@ export function compareCommands({ registry }: Services): CommandHandlers {
 		);
 	}
 
+	async function openVersionDiff({ tenant, path, name }: FileNode, left: FileVersion, right: FileVersion): Promise<void> {
+		await vscode.commands.executeCommand(
+			'vscode.diff',
+			repositoryUri(tenant.name, path, left.version),
+			repositoryUri(tenant.name, path, right.version),
+			`${name} (v${left.version} ↔ v${right.version})`
+		);
+	}
+
 	return {
 		'sapHanaStudio.explorer.compareWithActive': async node => {
 			const file = expectNode(node, FileNode);
@@ -33,20 +43,49 @@ export function compareCommands({ registry }: Services): CommandHandlers {
 		},
 
 		'sapHanaStudio.explorer.compareVersions': async node => {
-			const { tenant, path, name } = expectNode(node, FileNode);
-			await requireLogin(tenant);
-			const versions = await getVersions(tenant, path);
+			const file = expectNode(node, FileNode);
+			await requireLogin(file.tenant);
+			const versions = await getVersions(file.tenant, file.path);
 			const left = await pickVersion('Version to compare from', versions);
 			if (left == null) return;
 			const right = await pickVersion('Version to compare to', versions.filter(version => version !== left));
 			if (right == null) return;
 
-			await vscode.commands.executeCommand(
-				'vscode.diff',
-				repositoryUri(tenant.name, path, left.version),
-				repositoryUri(tenant.name, path, right.version),
-				`${name} (v${left.version} ↔ v${right.version})`
+			await openVersionDiff(file, left, right);
+		},
+
+		'sapHanaStudio.explorer.blameVersion': async node => {
+			const file = expectNode(node, FileNode);
+			const { tenant, path } = file;
+			await requireLogin(tenant);
+			const versions = await getVersions(tenant, path);
+			if (versions.length < 2) throw new Error(`'${file.name}' does not have versions to compare`);
+			const from = await pickVersion('Search from version', versions);
+			if (from == null) return;
+			const to = await pickVersion('Search to version', versions.filter(version => version !== from));
+			if (to == null) return;
+			const text = await askText('Blame Version', 'Text which was added or removed between these versions');
+			if (text == null) return;
+
+			// Oldest first
+			const range = versions
+				.slice(Math.min(versions.indexOf(from), versions.indexOf(to)), Math.max(versions.indexOf(from), versions.indexOf(to)) + 1)
+				.reverse();
+			const change = await withProgress(`Searching the versions of '${path}'...`, () => findChange(range, async ({ version }) =>
+				Buffer.from(await tenant.repository.readFile(path, version)).includes(text)));
+			const before = change && range[change.index - 1];
+			const after = change && range[change.index];
+			if (before == null || after == null) {
+				void vscode.window.showInformationMessage('The text is either in both of the selected versions or in none of them. Select others.');
+				return;
+			}
+
+			const compare = 'Compare Versions';
+			const answer = await vscode.window.showInformationMessage(
+				`The text was ${change?.result ? 'added' : 'removed'} in version ${after.version}, activated by ${after.activatedBy} on ${after.activatedAt.toLocaleString()}`,
+				compare
 			);
+			if (answer === compare) await openVersionDiff(file, before, after);
 		},
 
 		'sapHanaStudio.explorer.compareWithTenant': async node => {

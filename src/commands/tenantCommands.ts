@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { parseTenantUrl } from '../core/tenantUrl';
 import { errorMessage } from '../core/errors';
 import { reviewCertificate } from '../tenants/certificateTrust';
-import type { Tenant } from '../tenants/tenant';
+import type { Tenant, TenantConfig } from '../tenants/tenant';
 import { askPassword, askText, confirm, withProgress } from '../ui/prompts';
 import { TenantNode } from '../views/nodes';
 import { expectNode, type CommandHandlers, type Services } from './command';
@@ -69,22 +69,20 @@ export function tenantCommands({ registry }: Services): CommandHandlers {
 			});
 			if (name == null) return;
 
-			const address = await askText('Add Tenant (2/2)', 'URL with the port, such as https://hana.example.com:4300', value => {
-				try {
-					parseTenantUrl(value);
-					return undefined;
-				} catch (error) {
-					return errorMessage(error);
-				}
-			});
+			const address = await askAddress('Add Tenant (2/2)', `Add '${name}' without encryption?`, 'Add Anyway');
 			if (address == null) return;
 
-			const url = parseTenantUrl(address);
-			const isHttp = url.protocol === 'http:';
-			if (isHttp && !await confirm(`Add '${name}' without encryption?`, 'Add Anyway', HTTP_WARNING)) return;
-
-			const tenant = await registry.add({ name, baseUrl: url.origin, allowHttp: isHttp || undefined });
+			const tenant = await registry.add({ name, ...address });
 			await reconnect(tenant);
+		},
+
+		'sapHanaStudio.editTenantUrl': async node => {
+			const { tenant } = expectNode(node, TenantNode);
+			const address = await askAddress(
+				`Edit the URL of ${tenant.name}`, `Use '${tenant.name}' without encryption?`, 'Use Anyway', tenant.baseUrl.origin
+			);
+			if (address == null || address.baseUrl === tenant.baseUrl.origin) return;
+			await reconnect(await registry.changeUrl(tenant, address));
 		},
 
 		'sapHanaStudio.deleteTenant': async node => {
@@ -110,4 +108,25 @@ export function tenantCommands({ registry }: Services): CommandHandlers {
 			await tenant.connection.ensureChecked();
 		}
 	};
+}
+
+/** Asks for the address of a tenant, and for a confirmation if it is not encrypted. */
+async function askAddress(
+	title: string, httpQuestion: string, httpAction: string, current?: string
+): Promise<Pick<TenantConfig, 'baseUrl' | 'allowHttp'> | undefined> {
+	const address = await askText(title, 'URL with the port, such as https://hana.example.com:4300', value => {
+		try {
+			parseTenantUrl(value);
+			return undefined;
+		} catch (error) {
+			return errorMessage(error);
+		}
+	}, current);
+	if (address == null) return undefined;
+
+	const url = parseTenantUrl(address);
+	if (url.origin === current) return { baseUrl: url.origin };
+	const isHttp = url.protocol === 'http:';
+	if (isHttp && !await confirm(httpQuestion, httpAction, HTTP_WARNING)) return undefined;
+	return { baseUrl: url.origin, allowHttp: isHttp || undefined };
 }
