@@ -1,0 +1,443 @@
+{
+    "name": "sap-hana-studio",
+    "displayName": "SAP HANA Studio",
+    "description": "Browse, edit, compare and activate SAP HANA XS repository files",
+    "version": "0.1.0",
+    "private": true,
+    "engines": {
+        "vscode": "^1.146.0"
+    },
+    "categories": [
+        "Other"
+    ],
+    "activationEvents": [
+        "onFileSystem:sapHanaStudio"
+    ],
+    "capabilities": {
+        "virtualWorkspaces": true,
+        "untrustedWorkspaces": {
+            "supported": true
+        }
+    },
+    "main": "./dist/extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "sapHanaStudio.login",
+                "title": "Login",
+                "icon": "$(log-in)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.logout",
+                "title": "Logout",
+                "icon": "$(log-out)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.addTenant",
+                "title": "Add Tenant",
+                "icon": "$(add)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.deleteTenant",
+                "title": "Delete Tenant",
+                "icon": "$(close)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.reviewCertificate",
+                "title": "Review Certificate...",
+                "icon": "$(shield)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.forgetCertificate",
+                "title": "Forget Trusted Certificate",
+                "icon": "$(shield)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.getFilesInChangelists",
+                "title": "Get Files in Changelists",
+                "icon": "$(search)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.newFile",
+                "title": "New File",
+                "icon": "$(file)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.newPackage",
+                "title": "New Package",
+                "icon": "$(folder)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.activateFile",
+                "title": "Activate File",
+                "icon": "$(git-commit)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.revertFile",
+                "title": "Revert File",
+                "icon": "$(notebook-revert)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareWithActive",
+                "title": "Compare With Active",
+                "icon": "$(diff)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareVersions",
+                "title": "Compare Versions",
+                "icon": "$(diff)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareWithTenant",
+                "title": "Compare With Tenant",
+                "icon": "$(diff)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareWithTenantActive",
+                "title": "Compare With Tenant (Active)",
+                "icon": "$(diff)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.compareBulkFiles",
+                "title": "Compare With Tenant Bulk",
+                "icon": "$(diff)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.checkoutVersion",
+                "title": "Checkout Version",
+                "icon": "$(history)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.copyFilePath",
+                "title": "Copy File Path",
+                "icon": "$(copy)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.copyFiles",
+                "title": "Copy Files",
+                "icon": "$(copy)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.pasteFiles",
+                "title": "Paste Files",
+                "icon": "$(paste)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.activateAll",
+                "title": "Activate All",
+                "icon": "$(git-commit)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.checkInactive",
+                "title": "Check Inactive Files",
+                "icon": "$(search)",
+                "category": "SAP HANA"
+            },
+            {
+                "command": "sapHanaStudio.explorer.refresh",
+                "title": "Refresh",
+                "icon": "$(refresh)",
+                "category": "SAP HANA"
+            }
+        ],
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "sap-hana-studio",
+                    "title": "Sap HANA Studio",
+                    "icon": "media/icon.svg"
+                }
+            ]
+        },
+        "views": {
+            "sap-hana-studio": [
+                {
+                    "id": "sapHanaStudioExplorer",
+                    "name": "Explorer"
+                },
+                {
+                    "id": "sapHanaStudioChangelists",
+                    "name": "Changelists"
+                }
+            ]
+        },
+        "menus": {
+            "commandPalette": [
+                {
+                    "command": "sapHanaStudio.login",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.logout",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.reviewCertificate",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.forgetCertificate",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.getFilesInChangelists",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newPackage",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.revertFile",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithActive",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareVersions",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithTenant",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithTenantActive",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareBulkFiles",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFiles",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.pasteFiles",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateAll",
+                    "when": "false"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkInactive",
+                    "when": "false"
+                }
+            ],
+            "view/title": [
+                {
+                    "command": "sapHanaStudio.addTenant",
+                    "when": "view == sapHanaStudioExplorer",
+                    "group": "navigation@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer || view == sapHanaStudioChangelists",
+                    "group": "navigation@2"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "sapHanaStudio.login",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.loggedOut/",
+                    "group": "1_session@1"
+                },
+                {
+                    "command": "sapHanaStudio.logout",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.loggedIn/",
+                    "group": "1_session@1"
+                },
+                {
+                    "command": "sapHanaStudio.reviewCertificate",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.certificateUntrusted/",
+                    "group": "1_session@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\./",
+                    "group": "2_view@1"
+                },
+                {
+                    "command": "sapHanaStudio.getFilesInChangelists",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.loggedIn/",
+                    "group": "3_tools@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareBulkFiles",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\.loggedIn/",
+                    "group": "3_tools@2"
+                },
+                {
+                    "command": "sapHanaStudio.forgetCertificate",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\..*\\.pinned$/",
+                    "group": "9_manage@1"
+                },
+                {
+                    "command": "sapHanaStudio.deleteTenant",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^tenant\\./",
+                    "group": "9_manage@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateFile",
+                    "when": "view == sapHanaStudioExplorer && viewItem == 'file.inactive'",
+                    "group": "1_state@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.revertFile",
+                    "when": "view == sapHanaStudioExplorer && viewItem == 'file.inactive'",
+                    "group": "1_state@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithActive",
+                    "when": "view == sapHanaStudioExplorer && viewItem == 'file.inactive'",
+                    "group": "2_compare@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareVersions",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "2_compare@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithTenant",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "2_compare@3"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.compareWithTenantActive",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "2_compare@4"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkoutVersion",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "2_compare@5"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFilePath",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "5_copy@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.copyFiles",
+                    "when": "view == sapHanaStudioExplorer && viewItem =~ /^file(\\.|$)/",
+                    "group": "5_copy@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newFile",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "1_new@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.newPackage",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "1_new@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.activateAll",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "2_state@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.checkInactive",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "2_state@2"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.refresh",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package",
+                    "group": "3_view@1"
+                },
+                {
+                    "command": "sapHanaStudio.explorer.pasteFiles",
+                    "when": "view == sapHanaStudioExplorer && viewItem == package && sapHanaStudio.explorer.hasFilesToPaste",
+                    "group": "5_copy@1"
+                }
+            ]
+        },
+        "languages": [
+            {
+                "id": "javascript",
+                "extensions": [
+                    ".xsjslib",
+                    ".xsjs"
+                ],
+                "aliases": [
+                    "Server-side JavaScript"
+                ]
+            }
+        ],
+        "viewsWelcome": [
+            {
+                "view": "sapHanaStudioExplorer",
+                "contents": "No tenants configured yet.\n[Add Tenant](command:sapHanaStudio.addTenant)"
+            }
+        ]
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
+        "build": "node esbuild.mjs",
+        "watch": "node esbuild.mjs --watch",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint .",
+        "test:unit": "node esbuild.mjs --tests && node --test \"out/test/unit/*.test.js\"",
+        "test:integration": "node esbuild.mjs --tests && vscode-test",
+        "test": "npm run typecheck && npm run lint && npm run test:unit && npm run test:integration"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.0",
+        "@types/mocha": "^10.0.10",
+        "@types/node": "^24.0.0",
+        "@types/vscode": "~1.146.0",
+        "@vscode/test-cli": "^0.0.16",
+        "@vscode/test-electron": "^4.0.0",
+        "esbuild": "^0.28.2",
+        "eslint": "^10.17.0",
+        "typescript": "~6.0.3",
+        "typescript-eslint": "^8.77.0"
+    }
+}

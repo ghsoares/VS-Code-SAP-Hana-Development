@@ -1,0 +1,34 @@
+# Change Log
+
+## 0.1.0
+
+Rewritten codebase. Tenants from 0.0.1 are imported, but a new login is needed.
+
+### Added
+
+- Self-signed certificates can be trusted per tenant, by fingerprint.
+- Warning before using a tenant without encryption.
+- Refresh button in the views, and retry when clicking an unavailable tenant.
+- *Restore This Version*, after checking out a version.
+
+### Changed
+
+- Activated versions are read-only. Before, saving one replaced the current content of the file.
+- Dismissing the changelist selection cancels the activation. Before, the files already assigned were activated anyway.
+- URLs without a scheme use HTTPS.
+- Requires VS Code 1.146.
+
+### Removed
+
+- *Save File (inactive)*, which was never implemented. Saving in the editor does it.
+
+### Fixed
+
+- Activation reported success for files which were not activated.
+- JSON files could not be opened, and binary files were corrupted when copied.
+- Files with special characters in the name could not be opened.
+- Tenants with upper case letters were not found when VS Code restored their editors.
+- An unreachable tenant caused an internal error.
+- The changelists were not updated after logging in.
+- Bulk comparison stopped at the first file missing in one of the tenants.
+- Deleting a tenant left its session stored.
