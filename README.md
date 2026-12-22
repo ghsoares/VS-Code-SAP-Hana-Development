@@ -20,6 +20,8 @@ Open an editor with the SQL language and use *Run SQL*, in its title or context 
 - `SET SCHEMA` and temporary tables only last for one execution, so run them together with the statements which need them.
 - A running statement cannot be cancelled.
 - Each query returns up to 1000 rows. Change it with the setting `sapHanaStudio.sql.maxRows`.
+- Click ⤢ to open the whole value of a cell. LOB values are cut by the server at 99,999 characters, and are marked with ⚠ when they have this length.
+- *Export as CSV* writes the rows which were returned, in UTF-8. The delimiter and the row numbers are chosen beside it, for each result. The settings `sapHanaStudio.sql.csvDelimiter` and `sapHanaStudio.sql.csvRowNumbers` have what is selected at first, from the next execution.
 
 ## Certificates
 

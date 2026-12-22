@@ -1,15 +1,18 @@
+import { homedir } from 'node:os';
 import * as vscode from 'vscode';
+import { toCsv, toCsvOptions, type CsvOptions } from '../core/csv';
+import { asObject } from '../core/json';
 import { splitSqlScript, type SqlStatement } from '../core/sqlScript';
-import type { SqlError } from '../hana/sqlApi';
+import { isProbablyCut, MAX_LOB_SIZE, type SqlError, type SqlTable } from '../hana/sqlApi';
 import type { Tenant } from '../tenants/tenant';
 import { confirm, pickTenant, withProgress } from '../ui/prompts';
-import { summarizeSql } from '../views/sqlResultsHtml';
+import { CSV_SETTINGS_COMMAND, EXPORT_CSV_COMMAND, SHOW_VALUE_COMMAND, summarizeSql, tablesOf, type SqlRun } from '../views/sqlResultsHtml';
 import { requireLogin, type CommandHandlers, type Services } from './command';
 
 const DEFAULT_MAX_ROWS = 1000;
 const MAX_LISTED_STATEMENTS = 10;
 
-export function sqlCommands({ registry, sqlEditors, sqlResults }: Pick<Services, 'registry' | 'sqlEditors' | 'sqlResults'>): CommandHandlers {
+export function sqlCommands({ registry, sqlEditors, sqlResults, sqlValues }: Pick<Services, 'registry' | 'sqlEditors' | 'sqlResults' | 'sqlValues'>): CommandHandlers {
 	async function selectTenant(document: vscode.TextDocument): Promise<Tenant | undefined> {
 		if (registry.all.length === 0) throw new Error('Add a tenant first');
 		const tenant = await pickTenant('Tenant where the SQL of this editor runs', registry.all);
@@ -35,7 +38,8 @@ export function sqlCommands({ registry, sqlEditors, sqlResults }: Pick<Services,
 			if (!await confirmChanges(tenant, statements)) return;
 
 			sqlEditors.setErrors(document, []);
-			const maxRows = vscode.workspace.getConfiguration('sapHanaStudio').get('sql.maxRows', DEFAULT_MAX_ROWS);
+			const configuration = vscode.workspace.getConfiguration('sapHanaStudio');
+			const maxRows = configuration.get('sql.maxRows', DEFAULT_MAX_ROWS);
 			const results = await withProgress(`Running SQL on '${tenant.name}'...`, () => tenant.sql.execute(
 				statements.map(({ text, type, start }) => ({ text, type, line: start.line })),
 				maxRows
@@ -50,10 +54,59 @@ export function sqlCommands({ registry, sqlEditors, sqlResults }: Pick<Services,
 			sqlResults.show({
 				tenantName: tenant.name,
 				finishedAt: new Date(),
-				statements: results.map((result, index) => ({ text: statements[index]?.text ?? '', result }))
+				statements: results.map((result, index) => ({ text: statements[index]?.text ?? '', result })),
+				csv: toCsvOptions(configuration.get('sql.csvDelimiter'), configuration.get('sql.csvRowNumbers'))
 			});
-		}
+		},
+
+		[SHOW_VALUE_COMMAND]: async position => {
+			const { statement, table, row, column } = asObject(position);
+			const source = findTable(sqlResults.run, statement, table);
+			const value = source?.rows[Number(row)]?.[Number(column)];
+			const name = source?.columns[Number(column)]?.name;
+			if (value == null || name == null) throw new Error('This value is not in the results anymore');
+			await sqlValues.show(`${name} (row ${Number(row) + 1})`, value);
+		},
+
+		[EXPORT_CSV_COMMAND]: async position => {
+			const { run } = sqlResults;
+			const { statement, table, delimiter, rowNumbers } = asObject(position);
+			const source = findTable(run, statement, table);
+			if (run == null || source == null) throw new Error('These results are not available anymore');
+			await exportCsv(source, run.tenantName, toCsvOptions(delimiter, rowNumbers));
+		},
+
+		[CSV_SETTINGS_COMMAND]: () => vscode.commands.executeCommand('workbench.action.openSettings', 'sapHanaStudio.sql.csv')
 	};
+}
+
+function findTable(run: SqlRun | undefined, statement: unknown, table: unknown): SqlTable | undefined {
+	const result = run?.statements[Number(statement)]?.result;
+	return result && tablesOf(result)[Number(table)];
+}
+
+async function exportCsv(table: SqlTable, tenantName: string, options: CsvOptions): Promise<void> {
+	const folder = vscode.workspace.workspaceFolders?.find(({ uri }) => uri.scheme === 'file')?.uri ?? vscode.Uri.file(homedir());
+	const target = await vscode.window.showSaveDialog({
+		title: 'Export as CSV',
+		defaultUri: vscode.Uri.joinPath(folder, `${tenantName.replace(/[^\p{L}\p{N}._-]+/gu, '_')}-results.csv`),
+		filters: { 'CSV': ['csv'] }
+	});
+	if (target == null) return;
+
+	const csv = toCsv(table.columns.map(({ name }) => name), table.rows, options);
+	await vscode.workspace.fs.writeFile(target, Buffer.from(csv));
+
+	const warnings: string[] = [];
+	if (table.isLimited) {
+		warnings.push(table.totalRows == null ? 'The query may have more rows.' : `The query has ${table.totalRows} rows, but only these were read.`);
+	}
+	if (table.rows.some(row => row.some((value, column) => isProbablyCut(table.columns[column], value)))) {
+		warnings.push(`Some values were probably cut by the server to ${MAX_LOB_SIZE} characters.`);
+	}
+	const message = [`Exported ${table.rows.length} rows.`, ...warnings].join(' ');
+	// Not awaited, as it stays open until the user closes it
+	void (warnings.length > 0 ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
 }
 
 type LocatedStatement = SqlStatement & { start: vscode.Position };

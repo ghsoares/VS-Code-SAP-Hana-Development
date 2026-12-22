@@ -1,8 +1,10 @@
 import * as assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
+import { CSV_DELIMITERS, toCsv, toCsvOptions } from '../../src/core/csv';
 import { splitSqlScript } from '../../src/core/sqlScript';
 import { HanaConnection } from '../../src/hana/hanaConnection';
-import { SqlApi } from '../../src/hana/sqlApi';
+import { isProbablyCut, SqlApi } from '../../src/hana/sqlApi';
 import { renderSqlRun } from '../../src/views/sqlResultsHtml';
 import { FakeHana } from '../fakeHana';
 
@@ -47,7 +49,34 @@ END`;
 	});
 });
 
+describe('CSV', () => {
+	const columns = ['ID', 'A,B'];
+	const rows = [['1', 'x;y'], ['2', null], ['3', ''], ['4', 'say "hi"\nbye']];
+
+	it('quotes only what needs it', () => {
+		assert.equal(toCsv(columns, rows, { delimiter: ',', rowNumbers: false }),
+			'ID,"A,B"\r\n1,x;y\r\n2,\r\n3,""\r\n4,"say ""hi""\nbye"\r\n');
+	});
+
+	it('uses another delimiter and row numbers', () => {
+		assert.equal(toCsv(columns, rows.slice(0, 2), { delimiter: ';', rowNumbers: true }),
+			'ROW_NUMBER;ID;A,B\r\n1;1;"x;y"\r\n2;2;\r\n');
+	});
+
+	it('has the same delimiters of the setting, and ignores others', async () => {
+		const manifest = JSON.parse(await readFile('package.json', 'utf8')) as {
+			contributes: { configuration: { properties: Record<string, { enum?: string[], enumItemLabels?: string[] }> } }
+		};
+		const setting = manifest.contributes.configuration.properties['sapHanaStudio.sql.csvDelimiter'];
+		assert.deepEqual(CSV_DELIMITERS.map(({ value }) => value), setting?.enum);
+		assert.deepEqual(CSV_DELIMITERS.map(({ label }) => label), setting?.enumItemLabels);
+		assert.deepEqual(toCsvOptions('\t', true), { delimiter: '\t', rowNumbers: true });
+		assert.deepEqual(toCsvOptions('abc', 'yes'), { delimiter: ',', rowNumbers: false });
+	});
+});
+
 describe('SQL execution', () => {
+	const csv = { delimiter: ',', rowNumbers: false };
 	let server: FakeHana;
 	let sql: SqlApi;
 
@@ -111,10 +140,37 @@ describe('SQL execution', () => {
 		await assert.rejects(broken.execute([], 1));
 	});
 
+	it('detects values cut by the server', () => {
+		const lob = { name: 'A', type: 'NCLOB' };
+		assert.ok(isProbablyCut(lob, 'a'.repeat(99_999)));
+		assert.ok(!isProbablyCut(lob, 'a'.repeat(99_998)));
+		assert.ok(!isProbablyCut({ name: 'A', type: 'NVARCHAR' }, 'a'.repeat(200_000)));
+	});
+
+	it('links long values to the command which opens them', () => {
+		const table = { columns: [{ name: 'A', type: 'NCLOB' }], rows: [['short'], ['x'.repeat(5000)]], isLimited: false };
+		const html = renderSqlRun({ tenantName: 'DEV', finishedAt: new Date(), statements: [{ text: 'SELECT', result: { tables: [table], hasUnknownOutput: false } }], csv }, 'n');
+		const links = [...html.matchAll(/command:sapHanaStudio\.sql\.showValue\?([^"]+)"/g)].map(([, query = '']) => JSON.parse(decodeURIComponent(query)) as unknown);
+		assert.deepEqual(links, [[{ statement: 0, table: 0, row: 1, column: 0 }]]);
+		assert.ok(!html.includes('x'.repeat(1001)));
+	});
+
+	it('selects the default CSV options, and the link has them too', () => {
+		const table = { columns: [{ name: 'A', type: 'INTEGER' }], rows: [['1']], isLimited: false };
+		const html = renderSqlRun({
+			tenantName: 'DEV', finishedAt: new Date(), csv: { delimiter: '\t', rowNumbers: true },
+			statements: [{ text: 'SELECT', result: { tables: [table], hasUnknownOutput: false } }]
+		}, 'n');
+		const [, query = ''] = /command:sapHanaStudio\.sql\.exportCsv\?([^"]+)"/.exec(html) ?? [];
+		assert.deepEqual(JSON.parse(decodeURIComponent(query)), [{ statement: 0, table: 0, delimiter: '\t', rowNumbers: true }]);
+		assert.deepEqual(html.match(/<option [^>]* selected>[^<]*/g), ['<option value="\t" selected>Tab']);
+		assert.ok(html.includes('<input type="checkbox" checked>'));
+	});
+
 	it('escapes what comes from the database', async () => {
 		const [result] = await sql.execute([{ text: 'SELECT', type: 'SELECT', line: 0 }], 10);
 		assert.ok(result);
-		const html = renderSqlRun({ tenantName: '<i>', finishedAt: new Date(), statements: [{ text: 'SELECT "<u>"', result }] }, 'n');
+		const html = renderSqlRun({ tenantName: '<i>', finishedAt: new Date(), statements: [{ text: 'SELECT "<u>"', result }], csv }, 'n');
 		assert.ok(html.includes('<td>&#60;b&#62;&#38;</td>'));
 		assert.ok(html.includes('<td class="null">NULL</td>'));
 		assert.ok(!/<[biu]>/.test(html));

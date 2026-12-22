@@ -24,13 +24,12 @@ What is planned and what each item needs. The order inside of each section is no
 Running a script and showing its results is done. What is missing:
 
 - [ ] Sort the results and copy cells
-- [ ] Export the results
 - [ ] Show the output tables of procedures (`tableTypeOutputList`)
 - [ ] Stop at the first statement which fails
 
 **Not possible:** cancelling a running statement, which the Web IDE does not support either.
 
-**To find out:** the format of `tableTypeOutputList`, the type which the Web IDE sends for `WITH` and `DO`, how LOB and binary values are returned, and the privileges needed.
+**To find out:** the format of `tableTypeOutputList`, the type which the Web IDE sends for `WITH` and `DO`, how binary values are returned, and the privileges needed.
 
 ### Graphical editor for `.calculationview` files
 

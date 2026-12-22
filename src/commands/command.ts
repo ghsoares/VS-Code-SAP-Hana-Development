@@ -7,6 +7,7 @@ import type { ChangelistTreeProvider } from '../views/changelistTree';
 import type { RepositoryTreeProvider } from '../views/repositoryTree';
 import type { SqlEditors } from '../views/sqlEditors';
 import type { SqlResultsPanel } from '../views/sqlResultsPanel';
+import type { SqlValues } from '../views/sqlValues';
 
 /** What the commands work with. */
 export interface Services {
@@ -16,6 +17,7 @@ export interface Services {
 	changelistTree: ChangelistTreeProvider;
 	sqlEditors: SqlEditors;
 	sqlResults: SqlResultsPanel;
+	sqlValues: SqlValues;
 	log: vscode.LogOutputChannel;
 }
 

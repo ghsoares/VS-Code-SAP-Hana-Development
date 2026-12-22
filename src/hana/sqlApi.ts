@@ -5,8 +5,9 @@ import type { HanaConnection } from './hanaConnection';
 
 const NET_API = '/sap/hana/ide/common/remote/server/net.xsjs';
 const EXECUTE_FUNCTION = 'sap.hana.ide.common.plugin.catalogsystem.server.common.sqlMultiExecute';
-/** Longer values are cut by the server. It is the same limit used by the Web IDE. */
-const MAX_LOB_SIZE = 99_999;
+/** The server cuts longer LOB values to this number of characters, without telling it. Same limit as the Web IDE. */
+export const MAX_LOB_SIZE = 99_999;
+const LOB_TYPES = ['CLOB', 'NCLOB', 'BLOB', 'TEXT', 'BINTEXT'];
 /** Type of the column with the row number, which the server adds to every result. */
 const POSITION_TYPE = 999;
 
@@ -17,8 +18,13 @@ export interface SqlRequest {
 	line: number;
 }
 
+export interface SqlColumn {
+	name: string;
+	type: string;
+}
+
 export interface SqlTable {
-	columns: { name: string, type: string }[];
+	columns: SqlColumn[];
 	/** Null is the NULL of the database. */
 	rows: (string | null)[][];
 	/** How many rows the query has, when the server tells it. */
@@ -78,6 +84,11 @@ export class SqlApi {
 		}
 		return responses.map(({ result }, index) => toResult(asObject(result), statements[index]?.type, maxRows));
 	}
+}
+
+/** Whether the server has probably cut a value. It can only be guessed by its length. */
+export function isProbablyCut(column: SqlColumn | undefined, value: string | null | undefined): boolean {
+	return column != null && value != null && value.length >= MAX_LOB_SIZE && LOB_TYPES.includes(column.type);
 }
 
 /** The body is encoded like a URL, and the statements inside of it are encoded twice. */

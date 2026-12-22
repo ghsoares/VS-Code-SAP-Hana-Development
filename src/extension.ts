@@ -12,6 +12,7 @@ import { ChangelistTreeProvider } from './views/changelistTree';
 import { InactiveDecorationProvider, RepositoryTreeProvider } from './views/repositoryTree';
 import { SqlEditors } from './views/sqlEditors';
 import { SqlResultsPanel } from './views/sqlResultsPanel';
+import { SqlValues } from './views/sqlValues';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
 	const log = vscode.window.createOutputChannel('SAP HANA Studio', { log: true });
@@ -23,7 +24,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	const changelistTree = new ChangelistTreeProvider(registry);
 	const sqlEditors = new SqlEditors(registry);
 	const sqlResults = new SqlResultsPanel();
-	const services: Services = { registry, fileSystem, repositoryTree, changelistTree, sqlEditors, sqlResults, log };
+	const sqlValues = new SqlValues();
+	const services: Services = { registry, fileSystem, repositoryTree, changelistTree, sqlEditors, sqlResults, sqlValues, log };
 
 	context.subscriptions.push(
 		log,
@@ -33,6 +35,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		changelistTree,
 		sqlEditors,
 		sqlResults,
+		sqlValues,
 		vscode.workspace.registerFileSystemProvider(SCHEME, fileSystem, { isCaseSensitive: true }),
 		vscode.window.registerFileDecorationProvider(new InactiveDecorationProvider(SCHEME)),
 		vscode.window.createTreeView('sapHanaStudioExplorer', { treeDataProvider: repositoryTree, canSelectMany: true }),

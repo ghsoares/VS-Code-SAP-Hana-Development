@@ -460,6 +460,28 @@
                     "minimum": 1,
                     "maximum": 10000,
                     "description": "Maximum number of rows returned by each SQL query."
+                },
+                "sapHanaStudio.sql.csvDelimiter": {
+                    "type": "string",
+                    "default": ",",
+                    "enum": [
+                        ",",
+                        ";",
+                        "\t",
+                        "|"
+                    ],
+                    "enumItemLabels": [
+                        "Comma (,)",
+                        "Semicolon (;)",
+                        "Tab",
+                        "Pipe (|)"
+                    ],
+                    "description": "Default delimiter between the columns when exporting SQL results as CSV. It can be changed for each result."
+                },
+                "sapHanaStudio.sql.csvRowNumbers": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include by default a first column with the row numbers when exporting SQL results as CSV. It can be changed for each result."
                 }
             }
         }
