@@ -4,6 +4,8 @@ import { askList, askOptionalText, askText, confirm, pickUser, showFileList, wit
 import { ChangelistNode, TenantNode } from '../views/nodes';
 import { expectNode, requireLogin, type CommandHandlers, type Services } from './command';
 
+const validateDescription = (value: string) => value.trim() === '' ? 'Enter a description' : undefined;
+
 export function changelistCommands({ changelistTree }: Pick<Services, 'changelistTree'>): CommandHandlers {
 	return {
 		'sapHanaStudio.getFilesInChangelists': async node => {
@@ -18,14 +20,24 @@ export function changelistCommands({ changelistTree }: Pick<Services, 'changelis
 			await showFileList(`Files in the changelists ${changeIds.join(', ')}:`, [...files].sort());
 		},
 
+		'sapHanaStudio.changelists.create': async node => {
+			const { tenant } = expectNode(node, TenantNode);
+			await requireLogin(tenant);
+			if (!await tenant.changes.isTrackingEnabled()) {
+				throw new Error(`Change tracking is not enabled on '${tenant.name}'`);
+			}
+			const description = await askText(`New Changelist on ${tenant.name}`, 'Description', validateDescription);
+			if (description == null) return;
+
+			const changeId = await withProgress('Creating the changelist...', () => tenant.changes.create(description));
+			changelistTree.refreshTenant(tenant);
+			void vscode.window.showInformationMessage(`Changelist ${changeId} created`);
+		},
+
 		'sapHanaStudio.changelists.editDescription': async node => {
 			const { tenant, changelist: { changeId, description: current } } = expectNode(node, ChangelistNode);
 			await requireLogin(tenant);
-			const description = await askText(
-				'Edit Description', `Description of ${changeId}`,
-				value => value.trim() === '' ? 'Enter a description' : undefined,
-				current
-			);
+			const description = await askText('Edit Description', `Description of ${changeId}`, validateDescription, current);
 			if (description == null || description === current.trim()) return;
 
 			await withProgress('Saving the description...', () => tenant.changes.editDescription(changeId, description));

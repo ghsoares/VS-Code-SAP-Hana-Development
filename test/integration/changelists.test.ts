@@ -59,6 +59,22 @@ suite('Changelists', () => {
 	const edit = (node: unknown) => run('editDescription', node);
 	const contexts = async () => (await load()).map(node => changelistTree.getTreeItem(node).contextValue);
 
+	test('creates an empty changelist', async () => {
+		const node = new TenantNode(tenant);
+		answer = undefined;
+		await run('create', node);
+		assert.ok(!server.requests.some(({ method, url }) => method === 'POST' && url.endsWith('/change')));
+		assert.ok(options?.validateInput?.(' '));
+
+		answer = 'Preço & ação';
+		await run('create', node);
+		assert.equal(refreshes, 1);
+		assert.deepEqual((await load()).map(({ changelist }) => [changelist.changeId, changelist.description])[0], ['NEW-1', 'Preço & ação']);
+
+		server.trackChanges = false;
+		await assert.rejects(run('create', node), /Change tracking is not enabled/);
+	});
+
 	test('edits the description', async () => {
 		answer = ' New description ';
 		await edit((await load())[0]);

@@ -65,6 +65,12 @@
                 "category": "SAP HANA"
             },
             {
+                "command": "sapHanaStudio.changelists.create",
+                "title": "New Changelist...",
+                "icon": "$(add)",
+                "category": "SAP HANA"
+            },
+            {
                 "command": "sapHanaStudio.changelists.editDescription",
                 "title": "Edit Description...",
                 "icon": "$(edit)",
@@ -263,6 +269,10 @@
                     "when": "false"
                 },
                 {
+                    "command": "sapHanaStudio.changelists.create",
+                    "when": "false"
+                },
+                {
                     "command": "sapHanaStudio.changelists.editDescription",
                     "when": "false"
                 },
@@ -372,6 +382,16 @@
                 }
             ],
             "view/item/context": [
+                {
+                    "command": "sapHanaStudio.changelists.create",
+                    "when": "view == sapHanaStudioChangelists && viewItem =~ /^tenant\\.loggedIn/",
+                    "group": "inline"
+                },
+                {
+                    "command": "sapHanaStudio.changelists.create",
+                    "when": "view == sapHanaStudioChangelists && viewItem =~ /^tenant\\.loggedIn/",
+                    "group": "1_new@1"
+                },
                 {
                     "command": "sapHanaStudio.changelists.editDescription",
                     "when": "view == sapHanaStudioChangelists && viewItem =~ /^changelist/",

@@ -41,7 +41,7 @@ npm test                   # all of the checks above
 | Versions | Open an activated version as read-only, restore it as inactive | `commands/fileCommands.ts` |
 | Comparison | With the active version, between versions, with another tenant (current or active), many files at once, find the version which added or removed a text | `commands/compareCommands.ts` |
 | SQL | Run the selection or the whole editor, results in a page, open a whole value, export as CSV with options for each result, errors in the editor | `commands/sqlCommands.ts`, `hana/sqlApi.ts`, `core/sqlScript.ts`, `core/csv.ts`, `views/sql*.ts` |
-| Changelists | List the open ones of the user with their contributors, edit the description, approve, release, copy as text, list the files of the given IDs | `views/changelistTree.ts`, `commands/changelistCommands.ts` |
+| Changelists | List the open ones of the user with their contributors, create, edit the description, approve, release, copy as text, list the files of the given IDs | `views/changelistTree.ts`, `commands/changelistCommands.ts` |
 
 Not supported: deleting and renaming files or packages, and changing an expired password.
 

@@ -123,7 +123,7 @@ export class FakeHana {
 			return json({});
 		}
 		if (url.pathname === NET_API) return json(this.handleSql(body.toString()));
-		if (url.pathname === CHANGE_API) return json(...this.handleChange(method, backPack));
+		if (url.pathname === CHANGE_API) return json(...this.handleChange(method, backPack, body.toString()));
 		if (url.pathname === CHANGE_MANAGEMENT) {
 			if (!this.hasLifecycleManagement) return json({}, 403);
 			if (method === 'GET') return json(this.searchChanges(JSON.parse(url.searchParams.get('filter') ?? '{}') as Record<string, unknown>));
@@ -205,8 +205,12 @@ export class FakeHana {
 		return 'not allowed';
 	}
 
-	private handleChange(method: string, backPack: Record<string, unknown>): [unknown] {
-		if (method === 'POST') return [{ ChangeId: 'NEW-1' }];
+	private handleChange(method: string, backPack: Record<string, unknown>, body: string): [unknown] {
+		if (method === 'POST') {
+			this.descriptions.set('NEW-1', (JSON.parse(body) as { Description: string }).Description);
+			this.contributors.set('NEW-1', { DEVELOPER: 1 });
+			return [{ ChangeId: 'NEW-1' }];
+		}
 		if (backPack['MassTransfer']) {
 			return [{
 				Unassigned: this.unassigned.map(Path => ({ Path })),
